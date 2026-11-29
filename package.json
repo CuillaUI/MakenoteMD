@@ -1,0 +1,22 @@
+{
+  "name": "makenote-md",
+  "version": "0.14",
+  "description": "Markdown 笔记本：全局快捷键截图/区域录屏/网页剪藏，OCR 提取文字，中英翻译，语音转写",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "node scripts/start.js",
+    "check": "node scripts/check.js",
+    "pack": "node scripts/pack.js"
+  },
+  "author": "cuillaui",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-packager": "^17.1.2"
+  },
+  "dependencies": {
+    "turndown": "^7.2.0",
+    "turndown-plugin-gfm": "^1.0.2",
+    "vditor": "^3.10.0"
+  }
+}

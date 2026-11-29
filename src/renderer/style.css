@@ -1,0 +1,99 @@
+/* style.css —— MakenoteMD 主界面样式：左右两栏布局、文件树、右键菜单、模态框、提示条 */
+* { margin: 0; padding: 0; box-sizing: border-box; } /* 全局重置 */
+html, body { height: 100%; overflow: hidden; font-family: "Microsoft YaHei", "Segoe UI", sans-serif; } /* 全屏无滚动 */
+body { display: flex; flex-direction: column; } /* 纵向布局：主区在上、状态栏在下 */
+#app { display: flex; flex: 1; min-height: 0; } /* 主容器横向弹性布局（占满状态栏以上空间） */
+
+/* ---- 左侧边栏 ---- */
+#sidebar { width: 260px; min-width: 200px; background: #f6f7f9; border-right: 1px solid #e3e6ea; display: flex; flex-direction: column; } /* 侧栏固定宽浅灰底 */
+#sidebar-head { display: flex; align-items: center; gap: 4px; padding: 10px 12px; border-bottom: 1px solid #e3e6ea; } /* 头部横向排列 */
+#logo { font-weight: 700; font-size: 14px; color: #1f2937; margin-right: auto; } /* 应用名加粗占左 */
+.icon-btn { border: none; background: transparent; font-size: 16px; cursor: pointer; padding: 4px 6px; border-radius: 6px; color: #4b5563; } /* 图标按钮无边框 */
+.icon-btn:hover { background: #e5e7eb; } /* 悬停灰底 */
+#tree { flex: 1; overflow-y: auto; padding: 8px 6px; font-size: 14px; outline: none; } /* 树区滚动占满剩余 */
+#sidebar-foot { padding: 8px 12px; font-size: 11px; color: #9ca3af; border-top: 1px solid #e3e6ea; } /* 底部小字提示 */
+
+/* ---- 文件树节点 ---- */
+#tree ul { list-style: none; padding-left: 14px; } /* 子层缩进 */
+#tree > ul { padding-left: 0; } /* 根层不缩进 */
+.tree-item { display: flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #374151; } /* 节点行 */
+.tree-item:hover { background: #e9ecef; } /* 悬停高亮 */
+.tree-item.active { background: #dbeafe; color: #1d4ed8; font-weight: 600; } /* 当前打开文件高亮 */
+.tree-item.drop-target { outline: 2px dashed #2563eb; outline-offset: -2px; background: #eff6ff; } /* 拖动目标虚线框 */
+.tree-item .arrow { width: 12px; font-size: 10px; color: #9ca3af; flex-shrink: 0; } /* 折叠箭头占位 */
+.tree-item .ticon { flex-shrink: 0; } /* 类型图标不压缩 */
+.tree-item .tname { overflow: hidden; text-overflow: ellipsis; } /* 名称超长省略 */
+.tree-item input.rename { width: 100%; font-size: 13px; padding: 1px 4px; border: 1px solid #2563eb; border-radius: 4px; } /* 行内重命名输入框 */
+
+/* ---- 右侧主区 ---- */
+#main { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #fff; } /* 主区占满剩余 */
+#topbar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid #e3e6ea; } /* 顶部工具条 */
+#current-name { font-size: 14px; font-weight: 600; color: #1f2937; } /* 当前文件名 */
+#save-state { font-size: 12px; color: #9ca3af; } /* 保存状态小字 */
+#actions { margin-left: auto; display: flex; gap: 6px; } /* 按钮组靠右 */
+.act-btn { border: 1px solid #d1d5db; background: #fff; padding: 5px 12px; border-radius: 6px; font-size: 13px; cursor: pointer; color: #374151; } /* 动作按钮 */
+.act-btn:hover { background: #f3f4f6; border-color: #9ca3af; } /* 悬停反馈 */
+#editor-wrap { flex: 1; position: relative; min-height: 0; } /* 编辑器容器占满 */
+#editor { height: 100%; } /* Vditor 挂载点全高 */
+#empty-hint { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #6b7280; background: #fff; } /* 空态居中 */
+#empty-hint .sub { font-size: 13px; color: #9ca3af; } /* 空态副文案 */
+#editor-wrap.has-file #empty-hint { display: none; } /* 有文件时隐藏空态 */
+
+/* ---- Vditor 微调 ---- */
+.vditor { border: none !important; } /* 去掉 Vditor 自带边框 */
+.vditor-ir pre.vditor-reset { font-family: "Microsoft YaHei", "Segoe UI", sans-serif; font-size: 15px; } /* 正文字体字号 */
+.vditor-ir img { max-width: 100%; cursor: pointer; } /* 图片限宽可点 */
+.vditor-ir video { max-width: 100%; border-radius: 6px; } /* 视频限宽圆角 */
+
+/* ---- 右键菜单 ---- */
+#ctx-menu { position: fixed; display: none; z-index: 9000; background: #fff; border: 1px solid #e3e6ea; border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,0.14); padding: 4px; min-width: 170px; } /* 菜单卡片 */
+#ctx-menu .ctx-item { padding: 7px 14px; font-size: 13px; color: #374151; border-radius: 6px; cursor: pointer; } /* 菜单项 */
+#ctx-menu .ctx-item:hover { background: #eff6ff; color: #1d4ed8; } /* 悬停蓝底 */
+#ctx-menu .ctx-item.danger:hover { background: #fef2f2; color: #dc2626; } /* 危险项悬停红底 */
+#ctx-menu .ctx-sep { height: 1px; background: #e5e7eb; margin: 4px 8px; } /* 分隔线 */
+
+/* ---- 模态框 ---- */
+#modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; z-index: 9500; } /* 半透明遮罩居中 */
+#modal-mask.hidden { display: none; } /* 隐藏态 */
+#modal { background: #fff; border-radius: 12px; width: 460px; max-width: 92vw; max-height: 86vh; overflow-y: auto; padding: 20px 22px; box-shadow: 0 12px 48px rgba(0,0,0,0.2); } /* 对话框卡片 */
+#modal-title { font-size: 16px; font-weight: 700; color: #1f2937; margin-bottom: 14px; } /* 标题 */
+#modal-body { font-size: 14px; color: #374151; } /* 内容 */
+#modal-body .field { margin-bottom: 12px; } /* 表单字段间距 */
+#modal-body label { display: block; font-size: 12px; color: #6b7280; margin-bottom: 4px; } /* 字段标签 */
+#modal-body input[type="text"], #modal-body input[type="password"] { width: 100%; padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; } /* 输入框 */
+#modal-body input:focus { outline: none; border-color: #2563eb; } /* 聚焦蓝边 */
+#modal-body .hint { font-size: 12px; color: #9ca3af; margin-top: 3px; } /* 字段提示 */
+#modal-body .row { display: flex; gap: 8px; } /* 横向行 */
+#modal-body .row input { flex: 1; } /* 行内输入占满 */
+#modal-body .pick-btn { border: 1px solid #d1d5db; background: #f9fafb; border-radius: 6px; padding: 0 12px; cursor: pointer; font-size: 13px; } /* 选择目录按钮 */
+#modal-body .prof-select { flex: 1; padding: 7px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; background: #fff; } /* AI 配置档案下拉框 */
+#modal-body .prof-select:focus { outline: none; border-color: #2563eb; } /* 聚焦蓝边 */
+/* 模型候选下拉面板：自绘而非原生 datalist（原生列表无法滚轮滚动） */
+.model-row { position: relative; display: flex; gap: 8px; } /* 面板定位基准（relative 供绝对定位面板使用） */
+.model-panel { position: absolute; left: 0; right: 0; bottom: calc(100% + 4px); max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.16); z-index: 9600; } /* 向上展开，可滚动 */
+.model-panel.hidden { display: none; } /* 收起态 */
+.model-panel::-webkit-scrollbar { width: 10px; } /* 滚动条宽度 */
+.model-panel::-webkit-scrollbar-thumb { background: #c7ccd4; border-radius: 5px; } /* 滚动条滑块 */
+.model-panel::-webkit-scrollbar-thumb:hover { background: #9aa2ae; } /* 滑块悬停 */
+.model-opt { padding: 7px 12px; font-size: 13px; color: #374151; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 单个候选项 */
+.model-opt:hover { background: #eff6ff; color: #1d4ed8; } /* 悬停高亮 */
+.model-empty { padding: 10px 12px; font-size: 12px; color: #9ca3af; } /* 空态提示 */
+#modal-body .section-title { font-size: 13px; font-weight: 700; color: #1f2937; margin: 14px 0 8px; border-top: 1px solid #e5e7eb; padding-top: 12px; } /* 设置分组标题 */
+#modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; } /* 底部按钮靠右 */
+.modal-btn { border: 1px solid #d1d5db; background: #fff; padding: 7px 18px; border-radius: 6px; font-size: 14px; cursor: pointer; } /* 普通按钮 */
+.modal-btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; } /* 主按钮蓝底 */
+.modal-btn:hover { filter: brightness(0.96); } /* 悬停微暗 */
+
+/* ---- 底部状态栏：三栏网格，链接靠左、版本号居中 ---- */
+#statusbar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 24px; padding: 0 12px; background: #f6f7f9; border-top: 1px solid #e3e6ea; font-size: 11px; color: #9ca3af; flex-shrink: 0; } /* 状态栏本体 */
+#repo-link { justify-self: start; color: #6b7280; text-decoration: none; } /* 左侧仓库链接 */
+#repo-link:hover { color: #2563eb; text-decoration: underline; } /* 悬停变蓝下划线 */
+#app-version { justify-self: center; font-variant-numeric: tabular-nums; } /* 中间版本号（等宽数字不跳动） */
+
+/* ---- 提示条与浮动按钮 ---- */
+#toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: rgba(17,24,39,0.92); color: #fff; padding: 9px 20px; border-radius: 8px; font-size: 13px; z-index: 9900; max-width: 80vw; } /* 底部居中提示 */
+#toast.hidden { display: none; } /* 隐藏态 */
+#toast.error { background: rgba(220,38,38,0.95); } /* 错误红底 */
+#translate-float { position: fixed; z-index: 8000; border: none; background: #2563eb; color: #fff; padding: 5px 12px; border-radius: 6px; font-size: 13px; cursor: pointer; box-shadow: 0 3px 10px rgba(37,99,235,0.4); } /* 浮动翻译按钮 */
+#translate-float.hidden { display: none; } /* 隐藏态 */
+.hidden { display: none; } /* 通用隐藏类 */

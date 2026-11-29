@@ -1,0 +1,14 @@
+# 依赖与打包产物：体积大且可由 npm install / npm run pack 重建
+node_modules/
+dist/
+
+# 运行时数据：用户笔记目录、本地应用记忆、个人设置（含 API 密钥）
+notebook/
+.ai-memory/
+settings.json
+settings.json.bak-*
+
+# 系统与编辑器杂项
+Thumbs.db
+.DS_Store
+*.log

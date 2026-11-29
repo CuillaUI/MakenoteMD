@@ -1,0 +1,41 @@
+<!DOCTYPE html> <!-- HTML5 文档声明 -->
+<html lang="zh-CN"> <!-- 中文页面 -->
+<head> <!-- 头部 -->
+  <meta charset="UTF-8"> <!-- UTF-8 编码 -->
+  <title>悬浮条</title> <!-- 页面标题 -->
+  <style> /* 内联样式：贴边自动隐藏悬浮条 */
+    * { margin: 0; padding: 0; box-sizing: border-box; } /* 全局重置 */
+    html, body { background: transparent; overflow: hidden; user-select: none; } /* 透明背景无滚动 */
+    #bar { position: relative; display: flex; align-items: center; gap: 6px; width: 300px; height: 46px; padding: 0 10px; background: rgba(20,20,24,0.92); border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,0.4); cursor: move; } /* 条体占满窗口，移动光标提示可拖动（拖动由主进程光标跟随实现） */
+    #bar::after { content: ''; position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%); width: 36px; height: 2px; background: rgba(255,255,255,0.4); border-radius: 1px; } /* 底部亮色小把手：隐藏态露出细条时的视觉提示 */
+    #bar button { flex: 1; border: none; background: rgba(255,255,255,0.08); color: #fff; padding: 7px 0; border-radius: 6px; cursor: pointer; font-size: 13px; font-family: "Microsoft YaHei", sans-serif; } /* 按钮正常点击光标 */
+    #bar button:hover { background: rgba(37,99,235,0.85); } /* 悬停蓝底 */
+    #open { background: rgba(37,99,235,0.6) !important; } /* 打开按钮常显蓝色突出 */
+  </style> <!-- 样式结束 -->
+</head> <!-- 头部结束 -->
+<body> <!-- 身体 -->
+  <div id="bar"> <!-- 悬浮条容器 -->
+    <button id="open">📔 打开</button> <!-- 恢复主窗口 -->
+    <button id="shot">📷 截图</button> <!-- 区域截图 -->
+    <button id="record">🎬 录屏</button> <!-- 区域录屏 -->
+    <button id="clip">📋 剪藏</button> <!-- 网页剪藏 -->
+  </div> <!-- 容器结束 -->
+  <script> /* 悬浮条逻辑：四按钮动作 + 手动拖动（hover 弹出/收起由主进程轮询鼠标位置实现） */
+    let dragging = false; /* 本地拖动态标记（防 mouseup 误发 drag-end） */
+    document.getElementById('bar').addEventListener('mousedown', (e) => { /* 条体空白处按下=开始拖动 */
+      if (e.target.closest('button')) return; /* 按钮按下不拖动（保证点击） */
+      dragging = true; /* 置本地拖动态 */
+      window.api.floatbarDragStart(); /* 通知主进程开始光标跟随 */
+    });
+    document.addEventListener('mouseup', () => { /* 任意位置松开=结束拖动 */
+      if (!dragging) return; /* 非拖动忽略 */
+      dragging = false; /* 清本地拖动态 */
+      window.api.floatbarDragEnd(); /* 通知主进程吸附最近边并隐藏 */
+    });
+    document.getElementById('open').addEventListener('click', () => window.api.openWindow()); /* 打开=恢复主窗口 */
+    document.getElementById('shot').addEventListener('click', () => window.api.shot()); /* 截图=全局截图动作 */
+    document.getElementById('record').addEventListener('click', () => window.api.record()); /* 录屏=全局录屏动作 */
+    document.getElementById('clip').addEventListener('click', () => window.api.clip()); /* 剪藏=读剪贴板插入 */
+  </script> <!-- 逻辑结束 -->
+</body> <!-- 身体结束 -->
+</html> <!-- 文档结束 -->

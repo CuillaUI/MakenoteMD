@@ -1,0 +1,61 @@
+<!DOCTYPE html> <!-- HTML5 文档声明 -->
+<html lang="zh-CN"> <!-- 中文页面 -->
+<head> <!-- 头部 -->
+  <meta charset="UTF-8"> <!-- UTF-8 编码 -->
+  <title>MakenoteMD</title> <!-- 窗口标题 -->
+  <link rel="stylesheet" href="../../node_modules/vditor/dist/index.css"> <!-- Vditor 编辑器样式 -->
+  <link rel="stylesheet" href="style.css"> <!-- 应用自定义样式 -->
+</head> <!-- 头部结束 -->
+<body> <!-- 身体 -->
+  <div id="app"> <!-- 应用主容器：左右两栏 -->
+    <aside id="sidebar"> <!-- 左侧边栏：文件树 -->
+      <div id="sidebar-head"> <!-- 侧栏头部：标题+操作按钮 -->
+        <span id="logo">📔 MakenoteMD</span> <!-- 应用名 -->
+        <button id="btn-new-file" class="icon-btn" title="新建 md 文件">＋</button> <!-- 新建文件按钮 -->
+        <button id="btn-new-folder" class="icon-btn" title="新建文件夹">🗀</button> <!-- 新建文件夹按钮 -->
+        <button id="btn-settings" class="icon-btn" title="设置">⚙</button> <!-- 设置按钮 -->
+      </div> <!-- 头部结束 -->
+      <div id="tree" tabindex="0"></div> <!-- 文件树容器（可聚焦接收键盘） -->
+      <div id="sidebar-foot">右键文件可重命名/删除 · 拖动可归类</div> <!-- 侧栏底部提示 -->
+    </aside> <!-- 侧栏结束 -->
+    <main id="main"> <!-- 右侧主区 -->
+      <div id="topbar"> <!-- 顶部工具条 -->
+        <span id="current-name">未打开文件</span> <!-- 当前文件名 -->
+        <span id="save-state"></span> <!-- 保存状态指示 -->
+        <div id="actions"> <!-- 捕获动作按钮组 -->
+          <button id="btn-shot" class="act-btn" title="区域截图（快捷键见设置）">📷 截图</button> <!-- 截图按钮 -->
+          <button id="btn-record" class="act-btn" title="区域录屏（快捷键见设置）">🎬 录屏</button> <!-- 录屏按钮 -->
+          <button id="btn-clip" class="act-btn" title="把剪贴板网页内容转为 Markdown">📋 剪藏</button> <!-- 剪藏按钮 -->
+          <button id="btn-translate" class="act-btn" title="翻译选中文本（中英互译）">🌐 翻译</button> <!-- 翻译按钮 -->
+        </div> <!-- 按钮组结束 -->
+      </div> <!-- 工具条结束 -->
+      <div id="editor-wrap"> <!-- 编辑器容器 -->
+        <div id="editor"></div> <!-- Vditor 挂载点 -->
+        <div id="empty-hint"> <!-- 未打开文件时的空态提示 -->
+          <p>📔 从左侧选择一个 md 文件，或点击 ＋ 新建</p> <!-- 引导文案 -->
+          <p class="sub">也可以直接按快捷键截图 / 录屏 / 剪藏，内容会自动落入「收集箱」</p> <!-- 补充说明 -->
+        </div> <!-- 空态结束 -->
+      </div> <!-- 编辑器容器结束 -->
+    </main> <!-- 主区结束 -->
+  </div> <!-- 主容器结束 -->
+  <div id="statusbar"> <!-- 底部状态栏：左仓库链接、中版本号 -->
+    <a id="repo-link" href="https://github.com/cuillaui/MakenoteMD" target="_blank" rel="noopener" title="在系统浏览器中打开 GitHub 仓库">GitHub 仓库</a> <!-- 左侧：仓库地址（点击交给系统浏览器） -->
+    <span id="app-version">v—</span> <!-- 中间：版本号（启动时由 app:info 填充） -->
+  </div> <!-- 状态栏结束 -->
+  <div id="ctx-menu"></div> <!-- 自定义右键菜单（动态填充） -->
+  <div id="modal-mask" class="hidden"> <!-- 模态遮罩 -->
+    <div id="modal"> <!-- 模态对话框 -->
+      <div id="modal-title"></div> <!-- 标题 -->
+      <div id="modal-body"></div> <!-- 内容（动态填充） -->
+      <div id="modal-foot"> <!-- 底部按钮 -->
+        <button id="modal-cancel" class="modal-btn">取消</button> <!-- 取消 -->
+        <button id="modal-ok" class="modal-btn primary">确定</button> <!-- 确定 -->
+      </div> <!-- 底部结束 -->
+    </div> <!-- 对话框结束 -->
+  </div> <!-- 遮罩结束 -->
+  <div id="toast" class="hidden"></div> <!-- 全局提示条 -->
+  <button id="translate-float" class="hidden">🌐 翻译</button> <!-- 选中文本浮动翻译按钮 -->
+  <script src="../../node_modules/vditor/dist/index.min.js"></script> <!-- Vditor 编辑器库 -->
+  <script src="app.js"></script> <!-- 应用主逻辑 -->
+</body> <!-- 身体结束 -->
+</html> <!-- 文档结束 -->
