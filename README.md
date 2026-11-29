@@ -5,7 +5,7 @@ Windows 桌面 Markdown 笔记本。核心思路是**随手捕获、即刻落盘
 - 编辑器：Vditor 即时渲染（类 Typora 的所见即所得，写的仍是纯 Markdown）
 - 数据：纯 `.md` 文件 + `assets/` 附件目录，无数据库、无私有格式，可用任何编辑器打开
 - 离线优先：编辑、截图、录屏、OCR 全部本地完成；只有翻译和语音转写需要联网
-- 配合https://github.com/CuillaUI/AIReverseProxy这个仓库的反代功能，可以免费接入各种大模型，从而识别图片文字或者语音转文字功能。
+- 配合https://github.com/CuillaUI/AIReverseProxy ,这个仓库的反代功能，可以免费接入各种大模型，从而识别图片文字或者语音转文字功能。
 ---
 
 ## 一、系统要求
