@@ -14,3 +14,4 @@ Thumbs.db
 *.log
 # git 凭据提示在 Windows 上误写的保留名文件
 CON
+.screenshots/

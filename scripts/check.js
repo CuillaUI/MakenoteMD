@@ -117,23 +117,23 @@ assert(shotBytes.includes('"width":150') && shotBytes.includes('"height":75'), '
 // ---- 6. 悬浮条贴边逻辑测试（从 main.js 提取纯函数执行）----
 console.log('[6] 悬浮条贴边'); // 分组标题
 const mainSrc = fs.readFileSync(path.join(projRoot, 'src', 'main', 'main.js'), 'utf-8'); // 读主进程源码
-const fbSrc = mainSrc.match(/const FB = \{[^\n]*\}/)[0] + '\n' + // 提取尺寸常量
+const fbSrc = mainSrc.match(/const FB = \{[^\n]*\}/)[0].replace('const FB', 'var FB') + '\n' + // 提取尺寸常量（改 var 以便 eval 后在本作用域可见，测试随尺寸自适应）
   mainSrc.match(/function fbBounds[\s\S]*?\n}/)[0] + '\n' + // 提取坐标计算函数
   mainSrc.match(/function fbClampAlong[\s\S]*?\n}/)[0] + '\n' + // 提取夹紧函数
   mainSrc.match(/function fbNearestEdge[\s\S]*?\n}/)[0]; // 提取最近边函数
 const screen = fakeElectron.screen; // 为提取函数提供 screen 全局
 eval(fbSrc); // 注入当前作用域
-assert(fbBounds('bottom', 100, false).y === 1028, '底边隐藏态只露 4px 细条（任务栏上方）'); // 断言底边隐藏
-assert(fbBounds('bottom', 100, true).y === 986, '底边展开态完整显示于任务栏上方'); // 断言底边展开
-assert(fbBounds('top', 100, false).y === 4 - 46, '顶边隐藏态只露底部细条'); // 断言顶边
-assert(fbBounds('left', 100, false).x === 4 - 300, '左边隐藏态只露右侧细条'); // 断言左边
-assert(fbBounds('right', 100, false).x === 1920 - 4, '右边隐藏态只露左侧细条'); // 断言右边
+assert(fbBounds('bottom', 100, false).y === 1032 - FB.handle, '底边隐藏态只露细条（任务栏上方）'); // 断言底边隐藏
+assert(fbBounds('bottom', 100, true).y === 1032 - FB.h, '底边展开态完整显示于任务栏上方'); // 断言底边展开
+assert(fbBounds('top', 100, false).y === FB.handle - FB.h, '顶边隐藏态只露底部细条'); // 断言顶边
+assert(fbBounds('left', 100, false).x === FB.handle - FB.w, '左边隐藏态只露右侧细条'); // 断言左边
+assert(fbBounds('right', 100, false).x === 1920 - FB.handle, '右边隐藏态只露左侧细条'); // 断言右边
 assert(fbNearestEdge(960, 1000) === 'bottom', '近底边吸附底边'); // 断言吸附
 assert(fbNearestEdge(100, 500) === 'left', '近左边吸附左边'); // 断言吸附
 assert(fbNearestEdge(1900, 500) === 'right', '近右边吸附右边'); // 断言吸附
 assert(fbNearestEdge(960, 10) === 'top', '近顶边吸附顶边'); // 断言吸附
 assert(fbClampAlong('bottom', -50) === 0, '沿边位置下限夹紧'); // 断言夹紧
-assert(fbClampAlong('bottom', 5000) === 1620, '沿边位置上限夹紧'); // 断言夹紧
+assert(fbClampAlong('bottom', 5000) === 1920 - FB.w, '沿边位置上限夹紧'); // 断言夹紧
 
 // ---- 7. 模型列表规范化（AI 设置页下拉框）----
 console.log('[7] 模型列表规范化'); // 分组标题
@@ -155,8 +155,81 @@ const longLine = ('这是一个很长的句子。'.repeat(60)); // 构造超长�
 assert(aiMod.splitText(longLine).every((s) => s.length <= 450), '超长文本按句切分且每段不超限'); // 断言分段上限
 assert(aiMod.splitText('第一行\n\n第三行').length === 3, '空行保留段落结构'); // 断言空行
 
-// ---- 8. Windows OCR 实测（PowerShell System.Drawing 生成含中英文的测试图）----
-console.log('[8] Windows OCR 实测'); // 分组标题
+// ---- 9. 内容分类引擎（形态 + 主题，纯函数）----
+console.log('[9] 内容分类引擎'); // 分组标题
+const classify = require('../src/main/classify'); // 加载分类引擎
+assert(classify.primaryForm('![图](assets/a.png)') === '图片', '仅图片归为图片形态'); // 断言形态
+assert(classify.primaryForm('<video controls src="a.webm"></video>') === '视频', '视频标签归为视频形态'); // 断言形态
+assert(classify.primaryForm('这是一段足够长的纯正文内容，用来判断文字形态。') === '文字', '纯正文归为文字形态'); // 断言形态
+assert(classify.primaryForm('<video src="a.webm"></video>![](a.png)') === '视频', '视频优先级高于图片'); // 断言优先级
+assert(classify.primaryForm('![](a.png) 一些说明文字放在这里超过十五个字') === '图片', '图文混排以图片为主形态'); // 断言优先级
+const t1 = classify.classifyTopic('今天开了项目会议，讨论需求和排期，下周上线', '周会记录'); // 工作办公
+assert(t1.topic === '工作办公', '会议/项目/排期 → 工作办公'); // 断言
+const t2 = classify.classifyTopic('这段代码报错，需要调试接口和数据库配置', 'bug记录'); // 编程代码
+assert(t2.topic === '编程代码', '代码/报错/调试/数据库 → 编程代码'); // 断言
+const t3 = classify.classifyTopic('随便写点东西，没有明显特征', '杂项'); // 无特征
+assert(t3.topic === '其他', '无关键词时归为其他'); // 断言
+const tPrompt = classify.classifyTopic('视频提示词：镜头缓慢推进，运镜环绕，seed 采样固定，负面提示词排除模糊', 'seedance提示词'); // 提示词
+assert(tPrompt.topic === '提示词', '提示词/运镜/seed → 提示词'); // 断言
+const tStock = classify.classifyTopic('今日大盘涨停，仓位加仓，K线突破均线，成交量放大', '复盘'); // 股票
+assert(tStock.topic === '股票理财', '大盘/涨停/仓位/K线 → 股票理财'); // 断言
+const tEnt = classify.classifyTopic('某明星官宣恋情登上热搜，演唱会门票秒空', '八卦'); // 娱乐
+assert(tEnt.topic === '娱乐新闻', '明星/官宣/热搜/演唱会 → 娱乐新闻'); // 断言
+const tStudy = classify.classifyTopic('考研复习真题，知识点按章节整理，考点归纳', '学习笔记'); // 学习
+assert(tStudy.topic === '学习考试', '考研/真题/章节/考点 → 学习考试'); // 断言
+const cd1 = classify.classifyDoc('## 会议纪要\n讨论需求与排期', '项目周会'); // 完整分类
+assert(cd1.form === '文字' && cd1.topic === '工作办公' && typeof cd1.excerpt === 'string', 'classifyDoc 同时返回形态与主题'); // 断言
+assert(cd1.excerpt.length <= 240, '摘要长度不超过 240 字'); // 断言摘要长度
+assert(classify.CATEGORIES.includes('提示词') && classify.CATEGORIES.includes('股票理财'), '内置类别覆盖用户要求的领域'); // 断言类别表
+assert(classify.isValidCategory('娱乐新闻') && !classify.isValidCategory('随便写的类'), '类别校验只接受内置类别'); // 断言校验
+// AI 分类结果解析（纯函数）
+const ai = require('../src/main/ai'); // 加载 AI 模块
+const pa = ai.parseAiClassify('[{"i":1,"c":"编程代码"},{"i":2,"c":"股票理财"}]', 3); // 标准 JSON
+assert(pa && pa[0] === '编程代码' && pa[1] === '股票理财' && pa[2] === null, 'AI 返回标准 JSON 正确落位'); // 断言
+const pb = ai.parseAiClassify('```json\n[{"i":1,"c":"提示词"}]\n```', 1); // 带代码块包裹
+assert(pb && pb[0] === '提示词', '容忍代码块包裹'); // 断言
+const pc = ai.parseAiClassify('[{"i":1,"c":"不存在的类别"},{"i":2,"c":"学习考试"}]', 2); // 非法类别
+assert(pc && pc[0] === null && pc[1] === '学习考试', '过滤非法类别，保留合法项'); // 断言
+assert(ai.parseAiClassify('这里没有任何数组', 2) === null, '无数组结构返回 null（触发规则回退）'); // 断言
+assert(ai.parseAiClassify('[]', 2) === null, '空数组视为失败'); // 断言
+
+// ---- 10. 外部文件夹浏览 + 虚拟分类（不改动原文件）----
+console.log('[10] 外部文件夹浏览与虚拟分类'); // 分组标题
+const extDir = path.join(tmp, '外部目录'); // 模拟一个外部文件夹
+fs.mkdirSync(path.join(extDir, '子'), { recursive: true }); // 含子目录
+fs.writeFileSync(path.join(extDir, '会议.md'), '今天开了项目会议，讨论需求和排期，下周上线', 'utf-8'); // 工作类
+fs.writeFileSync(path.join(extDir, '代码.md'), '这段代码报错，需要调试接口和数据库配置', 'utf-8'); // 技术类
+fs.writeFileSync(path.join(extDir, '子', '截图.md'), '![](a.png) 一些说明文字超过十五个字用来判定形态', 'utf-8'); // 图片形态
+store.init(path.join(tmp, 'nb2')); // 换一个笔记库（模拟应用重开）
+assert(store.roots().isExternal === false, '初始浏览根=笔记库'); // 断言初始状态
+store.setBrowse(extDir); // 打开外部文件夹
+assert(store.roots().isExternal === true, '打开外部文件夹后标记为外部目录'); // 断言切换
+const extTree = store.listTree(); // 读取外部目录树
+assert(extTree.some((n) => n.name === '会议.md'), '外部文件夹的 md 可被读取（文件树）'); // 断言读取
+assert(extTree.some((n) => n.name === '子' && n.type === 'dir'), '外部文件夹的子目录可见'); // 断言子目录
+const extItems = ['会议.md', '代码.md', '子/截图.md'].map((rel) => { // 虚拟分类
+  const content = store.readFile(rel); // 读正文
+  return Object.assign({ rel }, classify.classifyDoc(content, rel.split('/').pop())); // 分类
+});
+assert(extItems.find((i) => i.rel === '会议.md').topic === '工作办公', '外部文件按内容归为「工作办公」'); // 断言主题
+assert(extItems.find((i) => i.rel === '代码.md').topic === '编程代码', '外部文件按内容归为「编程代码」'); // 断言主题
+assert(extItems.find((i) => i.rel === '子/截图.md').form === '图片', '外部文件按内容识别为「图片」形态'); // 断言形态
+const extBefore = fs.readdirSync(extDir).sort().join(','); // 记录分类前目录结构
+fs.readdirSync(extDir).forEach(() => { }); // 占位（保持结构不变）
+assert(extBefore === ['子', '代码.md', '会议.md'].sort().join(','), '虚拟分类没有新增/删除/改名任何文件'); // 断言不改文件
+assert(fs.readdirSync(path.join(extDir, '子')).join(',') === '截图.md', '子目录内容保持不变'); // 断言子目录未动
+store.resetBrowse(); // 返回笔记库
+assert(store.roots().isExternal === false, '可返回笔记库'); // 断言复位
+// 分类落点：捕获内容在没有打开文件时进 分类/<形态>/<年月>.md
+const imgRel = store.classifyFilePath('图片'); // 生成图片分类落点
+assert(imgRel.startsWith('分类/图片/') && imgRel.endsWith('.md'), '图片分类落点为 分类/图片/年-月.md'); // 断言路径
+assert(fs.existsSync(store.absNotebook(imgRel)), '分类文件已自动创建'); // 断言文件存在
+const vidRel = store.classifyFilePath('视频'); // 视频分类落点
+assert(vidRel.startsWith('分类/视频/'), '视频分类落点独立'); // 断言分离
+assert(fs.existsSync(store.absNotebook(vidRel)) && fs.existsSync(store.absNotebook(imgRel)), '不同形态各自成文件'); // 断言互不覆盖
+
+// ---- 11. Windows OCR 实测（PowerShell System.Drawing 生成含中英文的测试图）----
+console.log('[11] Windows OCR 实测'); // 分组标题
 const testImg = path.join(tmp, 'ocr-test.png'); // 测试图路径
 const psGen = // 生成图片的 PowerShell 脚本（28pt 雅黑，接近屏幕实际渲染清晰度）
   'Add-Type -AssemblyName System.Drawing; ' +

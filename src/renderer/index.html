@@ -7,14 +7,33 @@
   <link rel="stylesheet" href="style.css"> <!-- 应用自定义样式 -->
 </head> <!-- 头部结束 -->
 <body> <!-- 身体 -->
+  <div id="titlebar"> <!-- 自定义标题栏：只保留窗口控制按钮，不显示软件名与 LOGO -->
+    <div id="titlebar-drag"></div> <!-- 拖拽区（按住可移动窗口，双击最大化） -->
+    <div id="win-controls"> <!-- 窗口控制按钮 -->
+      <button id="win-min" title="最小化">—</button> <!-- 最小化 -->
+      <button id="win-max" title="最大化 / 还原">□</button> <!-- 最大化/还原 -->
+      <button id="win-close" title="关闭">✕</button> <!-- 关闭（隐藏到托盘） -->
+    </div> <!-- 控制按钮结束 -->
+  </div> <!-- 标题栏结束 -->
   <div id="app"> <!-- 应用主容器：左右两栏 -->
     <aside id="sidebar"> <!-- 左侧边栏：文件树 -->
-      <div id="sidebar-head"> <!-- 侧栏头部：标题+操作按钮 -->
-        <span id="logo">📔 MakenoteMD</span> <!-- 应用名 -->
-        <button id="btn-new-file" class="icon-btn" title="新建 md 文件">＋</button> <!-- 新建文件按钮 -->
-        <button id="btn-new-folder" class="icon-btn" title="新建文件夹">🗀</button> <!-- 新建文件夹按钮 -->
-        <button id="btn-settings" class="icon-btn" title="设置">⚙</button> <!-- 设置按钮 -->
+      <div id="sidebar-head"> <!-- 侧栏头部：LOGO 一行 + 功能按钮一行 -->
+        <div id="sidebar-title"> <!-- 标题行：LOGO 与应用名平行排列 -->
+          <span id="logo"><img src="../../assets/logo-128.png" alt="MakenoteMD" draggable="false"></span> <!-- LOGO 图标（项目内 assets/logo-128.png） -->
+          <span id="app-name">MakenoteMD</span> <!-- 应用名（与 LOGO 平行） -->
+        </div> <!-- 标题行结束 -->
+        <div id="sidebar-actions"> <!-- 功能按钮：放在标题下面一排 -->
+          <button id="btn-new-file" class="icon-btn" title="新建 md 文件">＋</button> <!-- 新建文件按钮 -->
+          <button id="btn-new-folder" class="icon-btn" title="新建文件夹">🗀</button> <!-- 新建文件夹按钮 -->
+          <button id="btn-open-folder" class="icon-btn" title="打开本地文件夹（浏览其中的 md）">📂</button> <!-- 打开本地文件夹 -->
+          <button id="btn-classify" class="icon-btn" title="自动分类（按内容归类，不移动/不改名文件）">🗂</button> <!-- 自动分类视图 -->
+          <button id="btn-settings" class="icon-btn" title="设置">⚙</button> <!-- 设置按钮 -->
+        </div> <!-- 按钮组结束 -->
       </div> <!-- 头部结束 -->
+      <div id="browse-bar" class="hidden"> <!-- 浏览模式提示条（外部文件夹 / 分类视图） -->
+        <span id="browse-label"></span> <!-- 当前模式与路径 -->
+        <button id="btn-browse-back">返回</button> <!-- 退出当前模式 -->
+      </div> <!-- 提示条结束 -->
       <div id="tree" tabindex="0"></div> <!-- 文件树容器（可聚焦接收键盘） -->
       <div id="sidebar-foot">右键文件可重命名/删除 · 拖动可归类</div> <!-- 侧栏底部提示 -->
     </aside> <!-- 侧栏结束 -->
@@ -29,6 +48,7 @@
           <button id="btn-translate" class="act-btn" title="翻译选中文本（中英互译）">🌐 翻译</button> <!-- 翻译按钮 -->
         </div> <!-- 按钮组结束 -->
       </div> <!-- 工具条结束 -->
+      <div id="shortcut-warn" class="hidden"></div> <!-- 快捷键被占用警示条（持久显示，不依赖一次性提示） -->
       <div id="editor-wrap"> <!-- 编辑器容器 -->
         <div id="editor"></div> <!-- Vditor 挂载点 -->
         <div id="empty-hint"> <!-- 未打开文件时的空态提示 -->

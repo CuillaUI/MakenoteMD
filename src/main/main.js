@@ -4,6 +4,7 @@ const fs = require('fs'); // 文件系统：读取托盘图标
 const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, dialog, nativeImage, screen, shell } = require('electron'); // electron 核心对象（screen 悬浮条定位、shell 打开外链）
 const settings = require('./settings'); // 设置持久化
 const store = require('./store'); // 笔记本文件管理
+const classify = require('./classify'); // 内容分类引擎（形态 + 主题）
 const capture = require('./capture'); // 截图与区域选择
 const record = require('./record'); // 区域录屏
 const clip = require('./clip'); // 网页剪藏
@@ -14,8 +15,9 @@ let mainWindow = null; // 主窗口引用
 let tray = null; // 托盘图标引用
 let currentFile = ''; // 渲染层当前打开的 md 文件（相对路径），捕获内容默认插入这里
 let quitting = false; // 是否真正退出（区分"关闭=隐藏到托盘"）
+const shortcutStatus = {}; // 各全局快捷键的注册结果：{截图键: {accel, ok, disabled}}，供界面显示占用状态
 let floatbarWin = null; // 最小化时的悬浮操作条窗口
-const FB = { w: 300, h: 46, handle: 4 }; // 悬浮条尺寸与隐藏态露出的细条高度（像素）
+const FB = { w: 190, h: 80, handle: 4 }; // 玻璃停靠栏尺寸（宽=4图标+间距+边距；高=名称提示22+间隙6+栏46+贴边4）与隐藏态露出的细条高度（像素）
 let fbEdge = 'bottom'; // 当前停靠边：bottom/top/left/right
 let fbAlong = 0; // 沿停靠边的位置（水平边为 x，垂直边为 y）
 let fbShown = false; // 是否展开显示（false=贴边隐藏只露细条）
@@ -168,8 +170,21 @@ function insertToNotebook(md, fileRelOverride) {
 }
 
 // 插入图片/视频资产：生成相对路径的 md 片段后走统一插入流程
+// 决定捕获内容的目标文件：外部浏览模式下忽略当前文件（回笔记库）；有打开文件进当前文件；否则按形态归类
+function captureTarget(form) {
+  const switched = store.ensureBrowseIsNotebook(); // 捕获一律落笔记库，外部浏览时先切回
+  if (switched && mainWindow) mainWindow.webContents.send('browse:changed', store.roots()); // 通知渲染层视图已切回笔记库
+  const inExternal = store.roots().isExternal; // 是否外部浏览（切换后应为 false）
+  const s = settings.load(); // 读设置（含自动归类开关）
+  if (!inExternal && currentFile) return { fileRel: currentFile, form }; // 正在写某篇笔记：插到当前文件
+  const fileRel = s.classifyOnCapture === false ? store.ensureInbox() : store.classifyFilePath(form); // 未打开文件：归类目录或收集箱
+  return { fileRel, form }; // 返回目标与形态
+}
+
+// 插入图片/视频资产：生成相对路径的 md 片段后走统一插入流程
 function insertAsset(assetAbs, kind) {
-  const fileRel = currentFile || store.ensureInbox(); // 先确定目标文件（相对路径要基于它计算）
+  const form = kind === 'image' ? '图片' : '视频'; // 资产对应的形态分类
+  const { fileRel } = captureTarget(form); // 先确定目标文件（相对路径要基于它计算）
   const relTo = assetRelTo(assetAbs, fileRel); // 资产相对目标文件的路径
   const md = kind === 'image' ? '![截图](' + relTo + ')\n' : '<video controls src="' + relTo + '"></video>\n'; // 图片用 md 语法，视频用 HTML 标签
   insertToNotebook(md, fileRel); // 插入并显示
@@ -224,7 +239,8 @@ function doClip() {
   hideOwnWindows(); // 立即隐藏自身窗口（与截图/录屏行为一致）
   const r = clip.clipNow(); // 读取剪贴板并转换
   if (!r.ok) { toast(r.error, 'error'); showMain(); return; } // 无内容提示并恢复
-  insertToNotebook(r.md); // 插入笔记（内部恢复主窗口）
+  const { fileRel } = captureTarget('文字'); // 剪藏属“文字”形态，未打开文件时归到 分类/文字
+  insertToNotebook(r.md, fileRel); // 插入笔记（内部恢复主窗口）
   toast('剪藏内容已插入笔记'); // 成功提示
 }
 
@@ -243,12 +259,39 @@ function registerShortcuts() {
   const failed = []; // 收集注册失败的项
   for (const key of Object.keys(actions)) { // 遍历四个动作
     const accel = s[key]; // 取快捷键字符串
-    if (!accel) continue; // 空串表示禁用该快捷键
+    if (!accel) { shortcutStatus[key] = { accel: '', ok: true, disabled: true }; continue; } // 空串表示用户主动禁用该快捷键
+    let ok = false; // 注册结果
     try { // 非法快捷键字符串会抛异常
-      if (!globalShortcut.register(accel, actions[key])) failed.push(key + '(' + accel + ')'); // 注册失败记录
-    } catch (e) { failed.push(key + '(' + accel + ')'); } // 异常同样记录
+      ok = globalShortcut.register(accel, actions[key]); // 注册，返回 false 表示已被其它程序占用
+    } catch (e) { ok = false; } // 异常同样视为失败
+    shortcutStatus[key] = { accel, ok }; // 记录状态供界面显示
+    if (!ok) failed.push(key + '(' + accel + ')'); // 记录失败项
   }
   if (failed.length) toast('以下快捷键注册失败（可能被占用）：' + failed.join('、'), 'error'); // 提示冲突
+}
+// 探测某个组合键当前是否可注册（注册成功立即注销，只作探测用）
+function canRegister(accel) {
+  try { // 非法组合会抛异常
+    if (!globalShortcut.register(accel, () => { })) return false; // 被占用
+    globalShortcut.unregister(accel); // 探测成功立即释放，交给后续正式注册
+    return true; // 可用
+  } catch (e) { return false; } // 非法或占用都算不可用
+}
+// 自动修复被占用的快捷键：按原主键字母尝试若干备选组合，改用第一个可用的
+function autoFixShortcuts() {
+  const s = settings.load(); // 读取当前设置
+  const fixes = {}; // 记录本次改动：{键: 新组合}
+  for (const key of Object.keys(shortcutStatus)) { // 逐个检查失败项
+    const st = shortcutStatus[key]; // 该键状态
+    if (!st || st.ok || st.disabled) continue; // 正常或用户禁用则跳过
+    const letter = String(st.accel || '').slice(-1).toUpperCase(); // 取原主键末字符作为新组合的主键
+    const candidates = ['Ctrl+Alt+' + letter, 'Alt+Shift+' + letter, 'Ctrl+Alt+Shift+' + letter]; // 备选组合（避开常见软件占用的 Ctrl+Shift+X）
+    for (const c of candidates) { // 依次尝试
+      if (canRegister(c)) { s.shortcuts[key] = c; fixes[key] = c; break; } // 找到可用组合即采用
+    }
+  }
+  if (Object.keys(fixes).length) { settings.save(s); registerShortcuts(); } // 有改动才写盘并重新注册
+  return { fixes, status: shortcutStatus }; // 回传改动与最新状态
 }
 
 // 创建主窗口
@@ -256,8 +299,9 @@ function createWindow() {
   mainWindow = new BrowserWindow({ // 主窗口配置
     width: 1280, height: 860, // 默认尺寸
     minWidth: 900, minHeight: 600, // 最小尺寸
-    title: 'MakenoteMD', // 窗口标题
-    icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'), // 窗口图标
+    frame: false, // 无边框：标题栏由界面自绘，去掉软件名与 LOGO（只留三个控制按钮）
+    title: '', // 无边框下不显示系统标题
+    icon: null, // 不带窗口图标
     show: false, // 先隐藏，就绪后再显示避免白屏闪烁
     webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), contextIsolation: true, nodeIntegration: false } // 安全配置：隔离上下文，只经 preload 暴露 API
   });
@@ -277,11 +321,13 @@ function createWindow() {
   mainWindow.on('closed', () => { mainWindow = null; }); // 销毁清理引用
   mainWindow.on('minimize', () => showFloatbar()); // 最小化时显示悬浮操作条
   mainWindow.on('restore', () => hideFloatbar()); // 从最小化恢复时收起悬浮条
+  mainWindow.on('maximize', () => mainWindow.webContents.send('win:state', { maximized: true })); // 通知渲染层已最大化
+  mainWindow.on('unmaximize', () => mainWindow.webContents.send('win:state', { maximized: false })); // 通知渲染层已还原
 }
 
 // 创建托盘图标与菜单
 function createTray() {
-  const iconPath = path.join(__dirname, '..', '..', 'assets', 'tray.png'); // 托盘图标路径
+  const iconPath = path.join(__dirname, '..', '..', 'assets', 'tray.png'); // 托盘图标路径（改回最初的笔记图标，界面 LOGO 不动）
   const img = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty(); // 读图标，缺失兜底空图
   tray = new Tray(img); // 创建托盘
   tray.setToolTip('MakenoteMD —— Markdown 笔记本'); // 悬停提示
@@ -317,6 +363,58 @@ function registerIpc() {
   }));
   // ---- 笔记本文件操作 ----
   ipcMain.handle('store:tree', () => store.listTree()); // 目录树
+  // ---- 本地文件夹浏览（外部目录只读走浏览根，捕获内容仍落笔记库）----
+  ipcMain.handle('browse:roots', () => store.roots()); // 查询当前根（笔记本/外部目录）
+  ipcMain.handle('browse:openFolder', async () => { // 选择并打开一个本地文件夹
+    const r = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] }); // 系统目录选择
+    if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true }; // 用户取消
+    try { // 目录非法（不存在/非目录）会抛错
+      store.setBrowse(r.filePaths[0]); // 切换浏览根
+      currentFile = ''; // 切换后清空当前文件，避免相对路径错位
+      return { ok: true, roots: store.roots(), tree: store.listTree() }; // 回传新根与文件树
+    } catch (err) { return { ok: false, error: err.message }; } // 失败返回原因
+  });
+  ipcMain.handle('browse:reset', () => { // 返回笔记库
+    store.resetBrowse(); // 浏览根复位
+    currentFile = ''; // 清空当前文件
+    return { ok: true, roots: store.roots(), tree: store.listTree() }; // 回传
+  });
+  // 自动分类（虚拟）：扫描当前浏览根下所有 md，按形态+主题归类；不移动、不改名、不写索引到用户目录
+  ipcMain.handle('classify:scan', async () => { // 按【内容主题】归类（有 API 密钥时优先 AI 语义判断）
+    const MAX = 200; // 单次扫描上限（AI 分类有 token 成本，控制在可接受范围）
+    const list = []; // 收集所有 md 相对路径
+    const walk = (nodes) => { // 递归遍历树
+      for (const n of nodes) { // 逐项
+        if (list.length >= MAX) return; // 达到上限即停
+        if (n.type === 'dir') walk(n.children || []); // 目录继续下钻
+        else list.push(n.rel); // 文件收集
+      }
+    };
+    walk(store.listTree()); // 从当前浏览根开始
+    const items = []; // 分类结果
+    for (const rel of list) { // 逐个读文件分类
+      try { // 单个文件读取失败不影响整体
+        const content = store.readFile(rel); // 读正文
+        const name = rel.split('/').pop(); // 文件名（作为标题参与打分）
+        items.push(Object.assign({ rel, name }, classify.classifyDoc(content, name))); // 先按关键词规则兜底
+      } catch (e) { /* 跳过不可读文件 */ }
+    }
+    const s = settings.load(); // 读设置（判断是否有可用 API）
+    let mode = 'rule'; // 实际使用的分类方式
+    let warning = ''; // 回退原因（有则界面提示）
+    if (s.api && String(s.api.apiKey || '').trim() && items.length) { // 有密钥且有待分类文件才走 AI
+      try { // AI 分类可能失败（网络/额度/输出格式）
+        const topics = await ai.classifyWithAi(s, items.map((it) => ({ name: it.name, excerpt: it.excerpt }))); // 语义分类
+        let applied = 0; // 成功覆盖数量
+        topics.forEach((t, i) => { if (t && items[i]) { items[i].topic = t; items[i].byAi = true; applied++; } }); // 覆盖规则结果
+        if (applied) mode = 'ai'; // 至少一项成功即标记 AI 模式
+        if (applied < items.length) warning = '部分文件 AI 未能判定，已用关键词规则补足'; // 部分成功
+      } catch (err) { // AI 失败
+        warning = err.message + '（已回退关键词规则分类）'; // 记录回退原因
+      }
+    }
+    return { ok: true, items, total: list.length, truncated: list.length >= MAX, mode, warning, categories: classify.CATEGORIES, roots: store.roots() }; // 回传（含类别顺序）
+  });
   ipcMain.handle('store:read', (e, rel) => store.readFile(rel)); // 读文件
   ipcMain.handle('store:write', (e, rel, content) => store.writeFile(rel, content)); // 写文件
   ipcMain.handle('store:createFile', (e, dir, name) => store.createFile(dir, name)); // 新建 md
@@ -330,6 +428,8 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory', 'createDirectory'] }); // 打开目录选择
     return r.canceled ? null : r.filePaths[0]; // 返回选中目录或 null
   });
+  ipcMain.handle('shortcuts:status', () => shortcutStatus); // 查询各快捷键注册状态（界面显示占用警示）
+  ipcMain.handle('shortcuts:autofix', () => autoFixShortcuts()); // 一键改用可用快捷键
   // ---- OCR 与 AI（统一返回 {ok, text|error}，渲染层好处理）----
   ipcMain.handle('ocr:image', async (e, rel) => { // 图片 OCR（支持本地相对路径与远程/内联图片）
     try {
@@ -365,6 +465,10 @@ function registerIpc() {
   });
   // ---- 窗口控制 ----
   ipcMain.on('window:hide', () => mainWindow.hide()); // 渲染层请求隐藏
+  // ---- 自定义标题栏的窗口控制 ----
+  ipcMain.on('win:minimize', () => { if (mainWindow) mainWindow.minimize(); }); // 最小化
+  ipcMain.on('win:maximize', () => { if (!mainWindow) return; mainWindow.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize(); }); // 最大化/还原切换
+  ipcMain.on('win:close', () => { if (mainWindow) mainWindow.close(); }); // 关闭（走 close 拦截→隐藏到托盘）
   ipcMain.on('window:show', () => showMain()); // 悬浮条"打开"按钮请求恢复主窗口
   // 手动拖动开始：记录光标相对窗口偏移，启动 16ms 光标跟随轮询（透明窗 app-region drag 平台性失效的替代方案）
   ipcMain.on('floatbar:drag-start', () => {
@@ -392,10 +496,11 @@ function registerIpc() {
   ipcMain.on('action:clip', () => doClip()); // 工具栏剪藏按钮
   // ---- 粘贴/拖拽附件保存：渲染层传文件名与字节，返回相对笔记本根目录的路径 ----
   ipcMain.handle('store:saveAsset', (e, name, buf) => { // 保存附件
+    if (store.roots().isExternal) throw new Error('外部文件夹模式下不支持粘贴/上传图片，请先点「返回我的笔记」'); // 避免把附件写进别人的目录
     const ext = String(name).split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '') || 'png'; // 提取并净化扩展名
-    const absPath = store.newAssetPath('附件', ext); // 生成不重名附件路径
+    const absPath = store.newAssetPath('附件', ext); // 生成不重名附件路径（笔记库 assets）
     fs.writeFileSync(absPath, Buffer.from(buf)); // 字节写盘
-    return store.rel(absPath); // 返回根目录相对路径
+    return store.rel(absPath); // 返回笔记库相对路径
   });
 }
 

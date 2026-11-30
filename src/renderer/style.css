@@ -4,16 +4,76 @@ html, body { height: 100%; overflow: hidden; font-family: "Microsoft YaHei", "Se
 body { display: flex; flex-direction: column; } /* 纵向布局：主区在上、状态栏在下 */
 #app { display: flex; flex: 1; min-height: 0; } /* 主容器横向弹性布局（占满状态栏以上空间） */
 
+/* ---- 自定义标题栏（无边框窗口，仅三个控制按钮） ---- */
+#titlebar { display: flex; align-items: stretch; height: 34px; background: #f6f7f9; border-bottom: 1px solid #e3e6ea; flex-shrink: 0; -webkit-app-region: drag; user-select: none; } /* 整条可拖动 */
+#titlebar-drag { flex: 1; } /* 空白拖拽区（不放软件名与 LOGO） */
+#win-controls { display: flex; -webkit-app-region: no-drag; } /* 按钮区不参与拖动 */
+#win-controls button { width: 46px; border: none; background: transparent; color: #4b5563; font-size: 13px; line-height: 1; cursor: pointer; transition: background .15s, color .15s; } /* 三个控制按钮 */
+#win-controls button:hover { background: #e5e7eb; color: #111827; } /* 普通悬停 */
+#win-close:hover { background: #dc2626; color: #fff; } /* 关闭按钮悬停变红 */
+
+/* ---- 快捷键占用警示条 ---- */
+#shortcut-warn { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #fef3c7; border-bottom: 1px solid #fcd34d; color: #92400e; font-size: 13px; } /* 琥珀色警示条 */
+#shortcut-warn.hidden { display: none; } /* 隐藏态 */
+#shortcut-warn .warn-text { flex: 1; line-height: 1.5; } /* 提示文字占满 */
+#shortcut-warn button { border: 1px solid #d97706; background: #fff; color: #92400e; padding: 4px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; white-space: nowrap; } /* 操作按钮 */
+#shortcut-warn button:hover { background: #fffbeb; } /* 悬停 */
+#shortcut-warn button.primary { background: #d97706; border-color: #d97706; color: #fff; } /* 主操作按钮 */
+#shortcut-warn button.primary:hover { background: #b45309; } /* 主按钮悬停 */
+
 /* ---- 左侧边栏 ---- */
 #sidebar { width: 260px; min-width: 200px; background: #f6f7f9; border-right: 1px solid #e3e6ea; display: flex; flex-direction: column; } /* 侧栏固定宽浅灰底 */
-#sidebar-head { display: flex; align-items: center; gap: 4px; padding: 10px 12px; border-bottom: 1px solid #e3e6ea; } /* 头部横向排列 */
-#logo { font-weight: 700; font-size: 14px; color: #1f2937; margin-right: auto; } /* 应用名加粗占左 */
+#sidebar-head { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #e3e6ea; } /* 头部纵向：第一行标题，第二行功能按钮 */
+#sidebar-title { display: flex; align-items: center; gap: 6px; } /* 标题行：LOGO 与应用名平行 */
+#logo { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex-shrink: 0; } /* LOGO 容器 */
+#logo img { width: 100%; height: 100%; object-fit: contain; border-radius: 50%; display: block; -webkit-user-drag: none; } /* LOGO 图片：等比缩放裁圆 */
+#app-name { font-weight: 700; font-size: 14px; color: #1f2937; } /* 应用名 */
+#sidebar-actions { display: flex; align-items: center; gap: 4px; } /* 功能按钮一排 */
 .icon-btn { border: none; background: transparent; font-size: 16px; cursor: pointer; padding: 4px 6px; border-radius: 6px; color: #4b5563; } /* 图标按钮无边框 */
 .icon-btn:hover { background: #e5e7eb; } /* 悬停灰底 */
 #tree { flex: 1; overflow-y: auto; padding: 8px 6px; font-size: 14px; outline: none; } /* 树区滚动占满剩余 */
 #sidebar-foot { padding: 8px 12px; font-size: 11px; color: #9ca3af; border-top: 1px solid #e3e6ea; } /* 底部小字提示 */
 
-/* ---- 文件树节点 ---- */
+/* ---- 浏览模式提示条（外部文件夹 / 分类视图） ---- */
+#browse-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #eef6ff; border-bottom: 1px solid #d6e6fb; font-size: 12px; color: #1d4ed8; } /* 浅蓝提示条 */
+#browse-bar.hidden { display: none; } /* 隐藏态 */
+#browse-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 路径单行省略 */
+#browse-bar button { border: 1px solid #bfdbfe; background: #fff; color: #1d4ed8; padding: 2px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; white-space: nowrap; } /* 返回按钮 */
+#browse-bar button:hover { background: #eff6ff; } /* 悬停 */
+/* ---- 分类视图分组 ---- */
+.cls-group { margin: 6px 0 10px; } /* 每个分组 */
+.cls-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12px; font-weight: 700; color: #475569; } /* 分组标题 */
+.cls-count { font-weight: 400; color: #94a3b8; } /* 数量 */
+.cls-item { display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 20px; border-radius: 8px; font-size: 13px; color: #374151; cursor: pointer; } /* 分类里的文件项 */
+.cls-item:hover { background: #e9ecef; } /* 悬停 */
+.cls-item.active { background: #dbeafe; color: #1d4ed8; } /* 打开中 */
+.cls-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 文件名 */
+.cls-tag { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: #f1f5f9; color: #64748b; flex-shrink: 0; } /* 通用标签 */
+.cls-tag.form { background: #eef2ff; color: #4f46e5; } /* 形态标签（图片/视频/语音） */
+.cls-tag.ai { background: #ecfdf5; color: #059669; } /* AI 判定标记 */
+.cls-summary { padding: 6px 10px; margin: 2px 0 8px; font-size: 12px; color: #475569; background: #f8fafc; border-radius: 8px; line-height: 1.6; } /* 分类方式摘要 */
+.cls-warn { color: #b45309; margin-top: 2px; } /* 回退原因提示 */
+
+/* ---- 文件树：液态玻璃胶囊选中项 ---- */
+#tree { position: relative; } /* 胶囊定位基准 */
+#tree-ind { position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: 10px; z-index: 0; pointer-events: none; /* 胶囊本体 */
+  background: linear-gradient(135deg, rgba(99,102,241,0.92), rgba(56,189,248,0.82)); /* 蓝紫渐变玻璃 */
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), inset 0 -1px 0 rgba(0,0,0,0.18), 0 4px 14px rgba(56,189,248,0.35); /* 内高光 + 彩色投影 */
+  transition: transform .44s cubic-bezier(.34,1.56,.64,1), width .28s ease, height .28s ease, opacity .2s; /* 位置流动带回弹 */
+  opacity: 0; /* 初始隐藏 */
+}
+#tree-ind.on { opacity: 1; } /* 有选中项时显示 */
+/* 胶囊被“拉长再回弹”的水滴形变（由 JS 在切换时重新触发） */
+@keyframes indStretch {
+  0% { transform: var(--ind-pos) scale(1, 1); }
+  32% { transform: var(--ind-pos) scale(1.06, 0.62); }
+  68% { transform: var(--ind-pos) scale(0.98, 1.04); }
+  100% { transform: var(--ind-pos) scale(1, 1); }
+}
+.tree-item { position: relative; z-index: 1; } /* 节点在胶囊之上 */
+.tree-item.active { background: transparent !important; color: #fff !important; text-shadow: 0 1px 2px rgba(0,0,0,0.25); } /* 选中项文字变白，背景交给胶囊 */
+.tree-item.active .arrow { color: rgba(255,255,255,0.8); } /* 选中目录的箭头同步变白 */
+.tree-item.active:hover { background: transparent !important; } /* 选中项悬停不叠色 */
 #tree ul { list-style: none; padding-left: 14px; } /* 子层缩进 */
 #tree > ul { padding-left: 0; } /* 根层不缩进 */
 .tree-item { display: flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #374151; } /* 节点行 */
@@ -30,7 +90,11 @@ body { display: flex; flex-direction: column; } /* 纵向布局：主区在上�
 #topbar { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid #e3e6ea; } /* 顶部工具条 */
 #current-name { font-size: 14px; font-weight: 600; color: #1f2937; } /* 当前文件名 */
 #save-state { font-size: 12px; color: #9ca3af; } /* 保存状态小字 */
-#actions { margin-left: auto; display: flex; gap: 6px; } /* 按钮组靠右 */
+#actions { margin-left: auto; display: flex; gap: 6px; padding: 4px 6px; border-radius: 12px; position: relative; overflow: hidden; /* 动作按钮组作为玻璃卡片 */
+  background: linear-gradient(145deg, rgba(255,255,255,0.9), rgba(248,250,252,0.7)); border: 1px solid rgba(226,232,240,0.9); } /* 浅色玻璃底 */
+#actions::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; /* 聚光层 */
+  background: radial-gradient(90px circle at var(--mx, 50%) var(--my, 50%), rgba(99,102,241,0.16), transparent 70%); } /* 跟随鼠标的柔光 */
+#actions:hover::after { opacity: 1; } /* 悬停时显示聚光 */
 .act-btn { border: 1px solid #d1d5db; background: #fff; padding: 5px 12px; border-radius: 6px; font-size: 13px; cursor: pointer; color: #374151; } /* 动作按钮 */
 .act-btn:hover { background: #f3f4f6; border-color: #9ca3af; } /* 悬停反馈 */
 #editor-wrap { flex: 1; position: relative; min-height: 0; } /* 编辑器容器占满 */

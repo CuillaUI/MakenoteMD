@@ -16,7 +16,15 @@ contextBridge.exposeInMainWorld('api', { // 暴露唯一全局 api 对象，页�
   trash: (rel) => ipcRenderer.invoke('store:trash', rel), // 删除到回收站
   move: (src, destDir) => ipcRenderer.invoke('store:move', src, destDir), // 拖动移动
   setCurrentFile: (rel) => ipcRenderer.send('app:setCurrentFile', rel), // 同步当前打开文件给主进程
+  // ---- 本地文件夹浏览与自动分类 ----
+  browseRoots: () => ipcRenderer.invoke('browse:roots'), // 查询当前浏览根（笔记库/外部目录）
+  openFolder: () => ipcRenderer.invoke('browse:openFolder'), // 打开本地文件夹
+  resetBrowse: () => ipcRenderer.invoke('browse:reset'), // 返回笔记库
+  classifyScan: () => ipcRenderer.invoke('classify:scan'), // 扫描并虚拟分类当前目录的 md（不改文件）
+  onBrowseChanged: (cb) => ipcRenderer.on('browse:changed', (e, data) => cb(data)), // 主进程切回笔记库通知
   pickDir: () => ipcRenderer.invoke('dialog:pickDir'), // 目录选择对话框
+  shortcutStatus: () => ipcRenderer.invoke('shortcuts:status'), // 各快捷键注册状态（是否被占用）
+  shortcutAutofix: () => ipcRenderer.invoke('shortcuts:autofix'), // 一键改用可用快捷键
   // ---- OCR 与 AI ----
   ocrImage: (rel) => ipcRenderer.invoke('ocr:image', rel), // 图片提取文字
   ocrVideo: (rel) => ipcRenderer.invoke('ocr:video', rel), // 视频画面提取文字
@@ -31,6 +39,11 @@ contextBridge.exposeInMainWorld('api', { // 暴露唯一全局 api 对象，页�
   // ---- 窗口与事件订阅 ----
   hideWindow: () => ipcRenderer.send('window:hide'), // 隐藏主窗口
   openWindow: () => ipcRenderer.send('window:show'), // 悬浮条请求恢复主窗口
+  // ---- 自定义标题栏的窗口控制 ----
+  winMinimize: () => ipcRenderer.send('win:minimize'), // 最小化
+  winMaximize: () => ipcRenderer.send('win:maximize'), // 最大化/还原
+  winClose: () => ipcRenderer.send('win:close'), // 关闭（隐藏到托盘）
+  onWinState: (cb) => ipcRenderer.on('win:state', (e, d) => cb(d)), // 接收最大化状态变化
   floatbarHover: (entering) => ipcRenderer.send('floatbar:hover', entering), // 悬浮条鼠标进入/离开（弹出/收起，备用通道）
   floatbarDragStart: () => ipcRenderer.send('floatbar:drag-start'), // 悬浮条手动拖动开始
   floatbarDragEnd: () => ipcRenderer.send('floatbar:drag-end'), // 悬浮条手动拖动结束（吸附+隐藏）

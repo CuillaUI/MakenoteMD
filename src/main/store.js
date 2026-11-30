@@ -3,28 +3,58 @@ const fs = require('fs'); // 文件系统模块：同步读写，笔记本规模
 const path = require('path'); // 路径模块：拼接与相对路径计算
 const { shell } = require('electron'); // electron shell：删除走系统回收站，可恢复
 
-let rootDir = ''; // 当前笔记本根目录的绝对路径，由 init 注入
+let notebookRoot = ''; // 笔记库根目录（捕获内容 / 附件 / 收集箱 / 分类 的固定落点）
+let browseRoot = ''; // 当前浏览根目录（文件树与读写）；打开外部文件夹时与笔记库不同
 
-// 初始化：记录根目录并确保根目录与 assets 附件目录存在
+// 初始化：记录笔记库根（浏览根同步指向它），并确保根目录与 assets 附件目录存在
 function init(dir) {
-  rootDir = path.resolve(dir); // 规范化根目录为绝对路径
-  fs.mkdirSync(rootDir, { recursive: true }); // 确保笔记本根目录存在
-  fs.mkdirSync(path.join(rootDir, 'assets'), { recursive: true }); // 确保附件目录存在（截图/录屏/剪藏图片都放这里）
-  return rootDir; // 回传根目录供调用方使用
+  notebookRoot = path.resolve(dir); // 规范化笔记库根
+  browseRoot = notebookRoot; // 初始浏览根 = 笔记库
+  fs.mkdirSync(notebookRoot, { recursive: true }); // 确保笔记库存在
+  fs.mkdirSync(path.join(notebookRoot, 'assets'), { recursive: true }); // 确保附件目录存在（截图/录屏/剪藏图片）
+  return notebookRoot; // 回传根目录供调用方使用
 }
 
-// 安全校验：把相对路径解析为绝对路径，并确保仍在笔记本根目录内（防路径穿越）
+// 切换到外部文件夹浏览（不创建 assets，避免污染用户原有目录）
+function setBrowse(dir) {
+  const p = path.resolve(dir); // 规范化目标
+  if (!fs.existsSync(p) || !fs.statSync(p).isDirectory()) throw new Error('不是有效的文件夹：' + dir); // 校验存在且是目录
+  browseRoot = p; // 切换浏览根
+  return browseRoot; // 回传
+}
+
+// 返回笔记库浏览（退出外部文件夹）
+function resetBrowse() {
+  browseRoot = notebookRoot; // 浏览根复位
+  return browseRoot; // 回传
+}
+
+// 当前根信息（渲染层据此显示“正在浏览外部文件夹”提示）
+function roots() {
+  return { notebook: notebookRoot, browse: browseRoot, isExternal: browseRoot !== notebookRoot }; // 是否外部目录
+}
+
+// 安全校验：把相对路径解析为绝对路径，并确保仍在【浏览根】内（防路径穿越）
 function abs(rel) {
-  const p = path.resolve(rootDir, rel || ''); // 解析相对路径为绝对路径
-  if (p !== rootDir && !p.startsWith(rootDir + path.sep)) { // 判断是否越出根目录
+  const p = path.resolve(browseRoot, rel || ''); // 解析相对路径为绝对路径
+  if (p !== browseRoot && !p.startsWith(browseRoot + path.sep)) { // 判断是否越出根目录
     throw new Error('路径越界：' + rel); // 越界直接抛错，拒绝操作
   }
   return p; // 返回安全的绝对路径
 }
 
-// 把绝对路径转回相对笔记本根目录的相对路径（用于 IPC 返回给渲染层）
+// 安全校验：把相对路径解析为绝对路径，限定在【笔记库】内（捕获内容与附件用）
+function absNotebook(rel) {
+  const p = path.resolve(notebookRoot, rel || ''); // 以笔记库为基准解析
+  if (p !== notebookRoot && !p.startsWith(notebookRoot + path.sep)) { // 越界校验
+    throw new Error('路径越界：' + rel); // 拒绝越界
+  }
+  return p; // 返回安全绝对路径
+}
+
+// 把绝对路径转回相对【浏览根】的相对路径（用于 IPC 返回给渲染层）
 function rel(p) {
-  return path.relative(rootDir, p).split(path.sep).join('/'); // 统一用正斜杠，方便前端与 md 使用
+  return path.relative(browseRoot, p).split(path.sep).join('/'); // 统一用正斜杠，方便前端与 md 使用
 }
 
 // 过滤文件名中的非法字符（Windows 文件名限制），并去掉首尾空白
@@ -127,32 +157,52 @@ function move(srcRel, destDirRel) {
   return rel(targetAbs); // 返回移动后的相对路径
 }
 
-// 生成附件保存路径：assets/前缀-时间戳.扩展名，保证不重名
+// 生成附件保存路径：笔记库 assets/前缀-时间戳.扩展名，保证不重名（附件始终存笔记库，不污染外部文件夹）
 function newAssetPath(prefix, ext) {
   const ts = new Date(); // 当前时间
   const pad = (n) => String(n).padStart(2, '0'); // 补零函数
   const stamp = ts.getFullYear() + pad(ts.getMonth() + 1) + pad(ts.getDate()) + '-' + pad(ts.getHours()) + pad(ts.getMinutes()) + pad(ts.getSeconds()); // 时间戳到秒
   let name = prefix + '-' + stamp + '.' + ext; // 拼接文件名
   let i = 1; // 同秒多次捕获的重名序号
-  while (fs.existsSync(path.join(rootDir, 'assets', name))) { // 若重名
+  while (fs.existsSync(path.join(notebookRoot, 'assets', name))) { // 若重名
     name = prefix + '-' + stamp + '-' + i + '.' + ext; // 追加序号
     i++; // 递增
   }
-  return path.join(rootDir, 'assets', name); // 返回附件绝对路径
+  return path.join(notebookRoot, 'assets', name); // 返回附件绝对路径
 }
 
-// 确保"收集箱"日记文件存在并返回相对路径：无打开文件时，捕获内容自动落到 收集箱/当天.md
+// 确保"收集箱"日记文件存在并返回相对路径：无打开文件时，捕获内容自动落到 收集箱/当天.md（固定在笔记库）
 function ensureInbox() {
   const ts = new Date(); // 当前时间
   const pad = (n) => String(n).padStart(2, '0'); // 补零
   const day = ts.getFullYear() + '-' + pad(ts.getMonth() + 1) + '-' + pad(ts.getDate()); // 当天日期
   const dirRel = '收集箱'; // 收集箱目录名
-  fs.mkdirSync(abs(dirRel), { recursive: true }); // 确保目录存在
+  fs.mkdirSync(absNotebook(dirRel), { recursive: true }); // 确保目录存在（笔记库）
   const fileRel = dirRel + '/' + day + '.md'; // 当天文件相对路径
-  if (!fs.existsSync(abs(fileRel))) { // 文件不存在则创建
-    fs.writeFileSync(abs(fileRel), '# ' + day + ' 收集\n\n', 'utf-8'); // 带日期标题
+  if (!fs.existsSync(absNotebook(fileRel))) { // 文件不存在则创建
+    fs.writeFileSync(absNotebook(fileRel), '# ' + day + ' 收集\n\n', 'utf-8'); // 带日期标题
   }
   return fileRel; // 返回收集箱文件相对路径
 }
 
-module.exports = { init, abs, rel, listTree, readFile, writeFile, createFile, createFolder, rename, trash, move, newAssetPath, ensureInbox, sanitizeName }; // 导出文件管理接口
+// 分类落点：分类/<形态>/<年-月>.md，按月聚合避免文件爆炸；固定在笔记库
+function classifyFilePath(form) {
+  const ts = new Date(); // 当前时间
+  const ym = ts.getFullYear() + '-' + String(ts.getMonth() + 1).padStart(2, '0'); // 年月
+  const dirRel = '分类/' + form; // 分类目录（图片/视频/语音/文字）
+  fs.mkdirSync(absNotebook(dirRel), { recursive: true }); // 确保目录存在
+  const fileRel = dirRel + '/' + ym + '.md'; // 该分类当月的归档文件
+  if (!fs.existsSync(absNotebook(fileRel))) { // 不存在则建带标题的空文件
+    fs.writeFileSync(absNotebook(fileRel), '# ' + form + ' · ' + ym + '\n\n', 'utf-8');
+  }
+  return fileRel; // 返回相对笔记库的路径（调用前须确保浏览根=笔记库）
+}
+
+// 确保当前浏览根是笔记库（捕获内容要用笔记库相对路径）；切换过则返回 true
+function ensureBrowseIsNotebook() {
+  if (browseRoot === notebookRoot) return false; // 已在笔记库
+  browseRoot = notebookRoot; // 切回笔记库
+  return true; // 告知调用方视图已变化
+}
+
+module.exports = { init, setBrowse, resetBrowse, roots, ensureBrowseIsNotebook, abs, absNotebook, rel, listTree, readFile, writeFile, createFile, createFolder, rename, trash, move, newAssetPath, ensureInbox, classifyFilePath, sanitizeName }; // 导出文件管理接口

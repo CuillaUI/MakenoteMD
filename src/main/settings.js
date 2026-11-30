@@ -19,7 +19,8 @@ const DEFAULTS = {
     asrModel: 'qwen-audio-3.0-asr-flash', // 语音转写模型：百炼走原生多模态接口，该空间若无此模型可在设置页改为 qwen3-asr-flash
     translator: 'api' // 翻译通道：api=OpenAI 兼容接口（需密钥，质量更好），free=免费免密钥通道（MyMemory，有每日额度）
   },
-  apiProfiles: [] // 已保存的 AI 服务配置档案：每项 {id, name, baseUrl, apiKey, model, asrModel}
+  apiProfiles: [], // 已保存的 AI 服务配置档案：每项 {id, name, baseUrl, apiKey, model, asrModel}
+  classifyOnCapture: true // 捕获内容自动归类：没有打开文件时，按形态落到 分类/图片|视频|语音|文字/<年-月>.md
 };
 
 // 计算设置文件路径：userData/settings.json（跟随系统用户目录，卸载重装不丢）
@@ -37,7 +38,8 @@ function load() {
       shortcuts: { ...DEFAULTS.shortcuts, ...(saved.shortcuts || {}) }, // 合并快捷键节
       notebookDir: saved.notebookDir || DEFAULTS.notebookDir, // 合并笔记本目录
       api: { ...DEFAULTS.api, ...(saved.api || {}) }, // 合并 API 节
-      apiProfiles: Array.isArray(saved.apiProfiles) ? saved.apiProfiles : [] // 已保存的 AI 服务配置档案（旧版本无此字段则空数组）
+      apiProfiles: Array.isArray(saved.apiProfiles) ? saved.apiProfiles : [], // 已保存的 AI 服务配置档案（旧版本无此字段则空数组）
+      classifyOnCapture: saved.classifyOnCapture !== false // 捕获自动归类开关（缺省 true，旧设置保持开启）
     };
   } catch (e) { // 文件不存在或 JSON 损坏
     return JSON.parse(JSON.stringify(DEFAULTS)); // 返回默认值的深拷贝，避免调用方污染常量

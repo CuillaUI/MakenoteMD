@@ -12,7 +12,7 @@ packager({ // 执行打包
   arch: 'x64', // 64 位
   out: path.join(projRoot, 'dist'), // 输出到 dist 目录
   overwrite: true, // 覆盖旧产物
-  icon: path.join(projRoot, 'assets', 'icon.ico'), // exe 图标
+  icon: path.join(projRoot, 'assets', 'logo.ico'), // exe 图标（品牌 LOGO）
   electronVersion: require('electron/package.json').version, // 锁定已安装的 Electron 版本（复用缓存）
   appVersion: require(path.join(projRoot, 'package.json')).version, // 应用版本号写入 exe 元数据
   appCopyright: 'Copyright © 2026 cuillaui', // 版权信息

@@ -1,6 +1,7 @@
 // ai.js —— AI 能力模块：中英互译（chat/completions）与视频语音转写（audio/transcriptions），走用户配置的 OpenAI 兼容 API
 const fs = require('fs'); // 文件系统：读取待转写的音频文件
 const path = require('path'); // 路径模块：取文件名
+const classifyRef = require('./classify'); // 复用类别表与类别校验（AI 分类只允许内置类别）
 
 // 读取 API 配置并校验密钥（密钥只从本机 settings 读取，绝不打印到日志）
 function requireApi(settings) {
@@ -188,4 +189,54 @@ async function translate(settings, text) {
   return translateApi(settings, text); // 自备 Key 通道
 }
 
-module.exports = { translate, translateApi, translateFree, detectTargetLang, splitText, transcribe, listModels, normalizeModels }; // 导出 AI 接口
+// 解析 AI 分类返回：容忍代码块包裹/前后多余文字，只认内置类别（纯函数，便于单测）
+function parseAiClassify(text, count) {
+  const raw = String(text || ''); // 统一字符串
+  const m = raw.match(/\[[\s\S]*\]/); // 抓取 JSON 数组片段
+  if (!m) return null; // 没有数组结构视为失败
+  let arr; // 解析结果
+  try { arr = JSON.parse(m[0]); } catch (e) { return null; } // 非法 JSON 视为失败
+  if (!Array.isArray(arr)) return null; // 必须是数组
+  const out = new Array(count).fill(null); // 按序号落位
+  for (const it of arr) { // 逐项
+    const i = Number(it && it.i) - 1; // 序号转 0 基
+    const c = it && it.c; // 类别
+    if (i >= 0 && i < count && classifyRef.isValidCategory(c)) out[i] = c; // 只接受合法类别
+  }
+  return out.some((x) => x) ? out : null; // 全空视为失败
+}
+
+// AI 语义分类：按内容主题把文档归到内置类别（每批 15 个，控制单次 token 与输出长度）
+async function classifyWithAi(settings, docs) {
+  const cfg = requireApi(settings); // 校验并取 API 配置
+  const out = new Array(docs.length).fill(null); // 结果数组
+  const BATCH = 15; // 每批数量
+  for (let start = 0; start < docs.length; start += BATCH) { // 分批串行
+    const chunk = docs.slice(start, start + BATCH); // 当前批
+    const list = chunk.map((d, i) => (i + 1) + '. 文件名：' + d.name + '\n   内容摘要：' + (d.excerpt || '（无正文）')).join('\n'); // 组装文档清单
+    const system = '你是严格的内容分类器。把每个文档归入一个类别，只能从这些类别中选：' + classifyRef.CATEGORIES.join('、') + '。都明显不合适才选「其他」。'
+      + '只输出 JSON 数组，形如 [{"i":1,"c":"编程代码"}]，不要解释、不要代码块标记。'; // 约束输出格式
+    let resp; // 响应
+    try { // 网络异常单独提示
+      resp = await fetch(cfg.base + '/chat/completions', { // 对话补全
+        method: 'POST', // POST
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + cfg.key }, // JSON + 鉴权
+        signal: AbortSignal.timeout(120000), // 2 分钟超时（批处理较慢）
+        body: JSON.stringify({ model: cfg.model, temperature: 0, messages: [{ role: 'system', content: system }, { role: 'user', content: list }] }) // 请求体
+      });
+    } catch (e) { // 网络失败
+      throw new Error('AI 分类请求失败：' + e.message); // 抛出由调用方回退
+    }
+    if (!resp.ok) { // 非 2xx
+      const b = await resp.text().catch(() => ''); // 错误体
+      throw new Error('AI 分类 HTTP ' + resp.status + '：' + b.slice(0, 150)); // 抛出
+    }
+    const data = await resp.json(); // 解析
+    const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content; // 取模型输出
+    const parsed = parseAiClassify(content, chunk.length); // 解析分类
+    if (parsed) parsed.forEach((c, j) => { if (c) out[start + j] = c; }); // 落位
+  }
+  return out; // 返回（未识别的项为 null，调用方保留规则结果）
+}
+
+module.exports = { translate, translateApi, translateFree, detectTargetLang, splitText, transcribe, listModels, normalizeModels, classifyWithAi, parseAiClassify }; // 导出 AI 接口

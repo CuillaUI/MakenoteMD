@@ -74,10 +74,91 @@ function toast(msg, kind) {
 // ---- 文件树 ----
 // 刷新整棵树（小规模笔记本全量重绘最简单可靠）
 async function refreshTree() {
+  browseInfo = await window.api.browseRoots(); // 拉取当前根信息（笔记库/外部目录）
+  updateBrowseBar(); // 更新浏览模式提示条
+  if (classifyMode) { await renderClassifyView(); return; } // 分类视图另行渲染
   const nodes = await window.api.tree(); // 拉取目录树
   treeEl.innerHTML = ''; // 清空
   treeEl.appendChild(renderNodes(nodes)); // 渲染根层
   markActive(); // 高亮当前文件
+}
+// ---- 本地文件夹浏览 / 自动分类视图状态 ----
+let browseInfo = null; // {notebook, browse, isExternal}
+let classifyMode = false; // 是否处于自动分类视图
+// 更新侧栏顶部提示条：外部文件夹 / 分类视图 各自提示与“返回”
+function updateBrowseBar() {
+  const bar = document.getElementById('browse-bar'); // 提示条
+  const label = document.getElementById('browse-label'); // 文本
+  const back = document.getElementById('btn-browse-back'); // 返回按钮
+  if (classifyMode) { // 分类视图
+    label.textContent = '🗂 自动分类视图（仅视图分组，不移动、不改名任何文件）'; // 说明不改文件
+    back.textContent = '返回文件视图'; // 按钮文案
+    bar.classList.remove('hidden'); // 显示
+    return; // 结束
+  }
+  if (browseInfo && browseInfo.isExternal) { // 外部文件夹
+    label.textContent = '📂 正在浏览：' + browseInfo.browse; // 显示路径
+    back.textContent = '返回我的笔记'; // 按钮文案
+    bar.classList.remove('hidden'); // 显示
+    return; // 结束
+  }
+  bar.classList.add('hidden'); // 普通笔记本模式不显示
+}
+// 渲染自动分类视图：按【内容主题】分组（提示词/编程代码/股票理财/娱乐新闻/学习考试…），每项标注形态
+async function renderClassifyView() {
+  treeEl.innerHTML = '<div class="cls-head">正在分析内容主题…（配置了 API 密钥时会用 AI 判断）</div>'; // 进行中提示
+  const r = await window.api.classifyScan(); // 扫描并按内容主题分类
+  treeEl.innerHTML = ''; // 清空
+  if (!r || !r.ok) { treeEl.innerHTML = '<div class="cls-head">分类失败</div>'; return; } // 失败提示
+  if (!r.items.length) { treeEl.innerHTML = '<div class="cls-head">这个目录里没有 md 文件</div>'; return; } // 空目录
+  const order = (r.categories && r.categories.length) ? r.categories : ['提示词', '编程代码', '股票理财', '娱乐新闻', '学习考试', '工作办公', '生活日常', '阅读剪藏', '其他']; // 类别顺序
+  const groups = {}; // 分组收集
+  for (const it of r.items) (groups[it.topic] = groups[it.topic] || []).push(it); // 按内容主题归组
+  treeEl.appendChild(classifySummary(r)); // 顶部摘要（分类方式 / 回退原因）
+  const icons = { 提示词: '✨', 编程代码: '💻', 股票理财: '📈', 娱乐新闻: '🎬', 学习考试: '📚', 工作办公: '💼', 生活日常: '🏠', 阅读剪藏: '🔖', 其他: '📁' }; // 各类图标
+  for (const topic of order) { // 按固定顺序渲染
+    const list = groups[topic]; // 该类文件
+    if (!list || !list.length) continue; // 空类跳过
+    const box = document.createElement('div'); // 分组容器
+    box.className = 'cls-group'; // 样式
+    const head = document.createElement('div'); // 分组标题
+    head.className = 'cls-head'; // 样式
+    head.innerHTML = '<span>' + (icons[topic] || '📄') + ' ' + esc(topic) + '</span><span class="cls-count">' + list.length + '</span>'; // 标题 + 数量
+    box.appendChild(head); // 加入容器
+    for (const it of list) { // 该类每个文件
+      const row = document.createElement('div'); // 文件项
+      row.className = 'cls-item' + (it.rel === currentFile ? ' active' : ''); // 打开中高亮
+      row.title = it.rel + (it.byAi ? '｜AI 判定' : (it.hits && it.hits.length ? '｜关键词命中：' + it.hits.join('、') : '｜关键词判定')); // 悬停显示判定依据
+      row.innerHTML = '<span class="cls-name">' + esc(it.name) + '</span>' +
+        (it.form !== '文字' ? '<span class="cls-tag form">' + esc(it.form) + '</span>' : '') + // 形态标签（图片/视频/语音）
+        (it.byAi ? '<span class="cls-tag ai">AI</span>' : ''); // AI 判定标记
+      row.addEventListener('click', () => openFile(it.rel)); // 点击打开实际文件（路径不变）
+      box.appendChild(row); // 加入分组
+    }
+    treeEl.appendChild(box); // 加入树容器
+  }
+  if (r.truncated) { // 超上限提示
+    const tip = document.createElement('div'); // 提示
+    tip.className = 'cls-head'; // 样式
+    tip.textContent = '文件超过 ' + r.total + ' 个，仅分析前 200 个'; // 说明
+    treeEl.appendChild(tip); // 追加
+  }
+}
+// 分类视图顶部摘要：说明用 AI 还是关键词规则，以及回退原因
+function classifySummary(r) {
+  const box = document.createElement('div'); // 容器
+  box.className = 'cls-summary'; // 样式
+  const aiCount = r.items.filter((i) => i.byAi).length; // AI 判定数量
+  box.textContent = (r.mode === 'ai'
+    ? '🤖 AI 按内容主题分类（' + aiCount + '/' + r.items.length + '）'
+    : '🔎 关键词规则分类（未配置 API 密钥或 AI 不可用）') + ' · 共 ' + r.items.length + ' 个文件'; // 摘要文本
+  if (r.warning) { // 有回退原因
+    const w = document.createElement('div'); // 提示行
+    w.className = 'cls-warn'; // 样式
+    w.textContent = '⚠ ' + r.warning; // 内容
+    box.appendChild(w); // 追加
+  }
+  return box; // 返回
 }
 // 递归渲染节点列表为 ul
 function renderNodes(nodes) {
@@ -132,6 +213,38 @@ function renderNodes(nodes) {
 // 高亮当前打开文件
 function markActive() {
   for (const el of treeEl.querySelectorAll('.tree-item')) el.classList.toggle('active', el.dataset.rel === currentFile); // 匹配当前文件
+  moveTreeIndicator(); // 玻璃胶囊移动到新的选中项（带水滴形变）
+}
+// 玻璃胶囊元素（懒创建；refreshTree 清空 treeEl 后需重建）
+let treeInd = null;
+function ensureTreeIndicator() {
+  if (treeInd && treeInd.isConnected) return treeInd; // 已存在且挂在树上
+  treeInd = document.createElement('div'); // 创建胶囊
+  treeInd.id = 'tree-ind'; // 供 CSS 定位
+  treeEl.prepend(treeInd); // 放在树容器首位（绝对定位，不影响布局）
+  return treeInd;
+}
+// 把胶囊移到当前选中项；有选中项时播放“拉长→流过去→回弹”动画
+function moveTreeIndicator() {
+  const active = treeEl.querySelector('.tree-item.active'); // 当前选中行
+  const ind = ensureTreeIndicator(); // 胶囊元素
+  if (!active) { ind.classList.remove('on'); return; } // 无选中则隐藏
+  const r = active.getBoundingClientRect(); // 选中行视口位置
+  const t = treeEl.getBoundingClientRect(); // 树容器视口位置
+  const x = r.left - t.left + treeEl.scrollLeft; // 相对内容坐标 x（+滚动偏移）
+  const y = r.top - t.top + treeEl.scrollTop; // 相对内容坐标 y
+  ind.style.width = r.width + 'px'; // 宽度跟随
+  ind.style.height = r.height + 'px'; // 高度跟随
+  ind.style.setProperty('--ind-pos', 'translate(' + x + 'px,' + y + 'px)'); // 记录目标位移（供关键帧使用）
+  ind.style.transform = 'translate(' + x + 'px,' + y + 'px)'; // 内联位移=动画结束后的落点
+  const first = !ind.dataset.ready; // 首次定位不播放形变
+  if (first) ind.dataset.ready = '1'; // 标记已就绪
+  ind.classList.add('on'); // 显示
+  if (!first) { // 非首次：重启动画（先清空再强制回流，保证重复触发）
+    ind.style.animation = 'none'; // 清动画
+    void ind.offsetWidth; // 强制回流
+    ind.style.animation = 'indStretch .46s cubic-bezier(.34,1.56,.64,1)'; // 播放水滴形变
+  }
 }
 // 树空白处接收拖动=移动到根目录
 treeEl.addEventListener('dragover', (e) => { if (e.target === treeEl && e.dataTransfer.types.includes('text/makenote')) e.preventDefault(); }); // 根区允许放置
@@ -402,13 +515,33 @@ async function trashNode(n) {
 }
 
 // ---- 模态框系统 ----
-function showModal(title, bodyHTML, onOk) {
+function showModal(title, bodyHTML, onOk, triggerEl) {
   modalTitle.textContent = title; // 标题
   modalBody.innerHTML = bodyHTML; // 内容
   modalOkCb = onOk; // 确定回调
-  modalMask.classList.remove('hidden'); // 显示
+  modalMask.classList.remove('hidden'); // 先显示（拿到布局尺寸才能算缩放原点）
+  const m = document.getElementById('modal'); // 对话框本体
+  if (triggerEl && triggerEl.getBoundingClientRect) { // 从触发按钮原位放大
+    const r = triggerEl.getBoundingClientRect(); // 按钮位置
+    const mr = m.getBoundingClientRect(); // 对话框位置
+    if (mr.width > 0 && mr.height > 0) { // 已布局才可计算
+      m.style.transformOrigin = (r.left + r.width / 2 - mr.left) + 'px ' + (r.top + r.height / 2 - mr.top) + 'px'; // 缩放原点对准按钮中心
+      m.animate([{ transform: 'scale(0.12)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.34,1.56,.64,1)' }); // 由按钮处弹出并无回弹过冲
+      return; // 完成
+    }
+  }
+  m.style.transformOrigin = 'center center'; // 无触发元素则从中心放大
+  m.animate([{ transform: 'scale(0.94)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 200, easing: 'ease-out' }); // 轻微放大淡入
 }
-function hideModal() { modalMask.classList.add('hidden'); modalOkCb = null; } // 隐藏
+let modalCloseTimer = null; // 关闭动画定时器（防连续开关错乱）
+function hideModal() {
+  clearTimeout(modalCloseTimer); // 清旧定时器
+  modalOkCb = null; // 清回调
+  if (modalMask.classList.contains('hidden')) return; // 已关闭则忽略
+  const m = document.getElementById('modal'); // 对话框本体
+  m.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(0.9)', opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' }); // 原路缩回
+  modalCloseTimer = setTimeout(() => { modalMask.classList.add('hidden'); m.getAnimations().forEach((a) => a.cancel()); m.style.transformOrigin = ''; }, 160); // 动画结束后真正隐藏并清理
+}
 // ESC 关闭模态框（设置页/输入框/确认框通用）；输入类模态同时把 Promise 置为取消
 document.addEventListener('keydown', (e) => { // 全局键盘监听
   if (e.key !== 'Escape') return; // 只处理 ESC
@@ -447,7 +580,7 @@ function confirmModal(title, messageHTML) {
 }
 
 // ---- 设置页 ----
-async function openSettings() {
+async function openSettings(triggerEl) {
   const s = await window.api.getSettings(); // 读当前设置
   const sc = s.shortcuts; // 快捷键节
   const body = // 设置表单 HTML
@@ -478,9 +611,11 @@ async function openSettings() {
     await window.api.saveSettings(ns); // 保存（主进程重注册快捷键）
     info = await window.api.appInfo(); // 刷新应用信息（目录可能变）
     updateBase(); await refreshTree(); // 更新基准与树
+    await refreshShortcutWarn(); // 快捷键可能变了/冲突了，刷新顶部警示条
     toast('设置已保存，快捷键已生效'); // 提示
-  });
+  }, triggerEl); // 从触发按钮原位放大展开（无触发元素则居中放大）
   // 绑定快捷键录入框
+  await refreshShortcutStates(); // 显示每个快捷键当前的注册状态（是否被占用）
   for (const inp of modalBody.querySelectorAll('.shortcut')) { // 遍历四个输入框
     inp.addEventListener('keydown', (e) => { // 按键录制
       e.preventDefault(); // 阻止默认行为
@@ -639,14 +774,94 @@ async function openSettings() {
   });
 }
 // 快捷键表单字段 HTML
-function shortcutField(key, label, value) { return '<div class="field"><label>' + label + '</label><input type="text" class="shortcut" id="sc-' + key + '" value="' + esc(value || '') + '" readonly placeholder="点击后按下组合键"></div>'; } // 只读录入框
+function shortcutField(key, label, value) { return '<div class="field"><label>' + label + '</label><input type="text" class="shortcut" id="sc-' + key + '" value="' + esc(value || '') + '" readonly placeholder="点击后按下组合键"><div class="hint shortcut-state" data-key="' + key + '"></div></div>'; } // 只读录入框（含注册状态行）
+// 快捷键中文名映射（界面提示用）
+const SHORTCUT_LABELS = { shot: '截图', record: '录屏', clip: '剪藏', show: '显示/隐藏窗口' };
+// 刷新顶部占用警示条：列出所有注册失败的快捷键，并提供一键修复
+async function refreshShortcutWarn() {
+  const el = document.getElementById('shortcut-warn'); // 警示条容器
+  if (!el) return; // 元素缺失忽略
+  let st; // 注册状态
+  try { st = await window.api.shortcutStatus(); } catch (e) { return; } // 查询失败静默（如刚启动）
+  const bad = Object.entries(st || {}).filter(([, v]) => v && !v.ok); // 注册失败的项
+  if (!bad.length) { el.classList.add('hidden'); return; } // 全部正常则隐藏
+  const names = bad.map(([k, v]) => (SHORTCUT_LABELS[k] || k) + ' ' + v.accel).join('、'); // 拼失败清单
+  el.innerHTML = '<span class="warn-text">⚠ 这些快捷键被其它软件占用，按下不会触发本软件：<b>' + esc(names) + '</b>（可用下方按钮改用未占用的组合，或点「打开设置」手动改）</span>' +
+    '<button class="primary" id="fix-shortcuts">一键改用可用快捷键</button>' +
+    '<button id="warn-open-settings">打开设置</button>'; // 提示 + 两个操作
+  el.classList.remove('hidden'); // 显示
+  document.getElementById('warn-open-settings').addEventListener('click', (e) => openSettings(e.currentTarget)); // 打开设置（从警示条按钮原位放大）
+  document.getElementById('fix-shortcuts').addEventListener('click', async () => { // 一键修复
+    const r = await window.api.shortcutAutofix(); // 主进程尝试备选组合
+    const list = Object.entries(r.fixes || {}).map(([k, v]) => (SHORTCUT_LABELS[k] || k) + ' → ' + v).join('、'); // 改动清单
+    toast(list ? '已改用：' + list : '未找到可用组合，请在设置页手动指定', list ? 'info' : 'error'); // 结果提示
+    await refreshShortcutWarn(); // 刷新警示条
+    await refreshShortcutStates(); // 刷新设置页状态（若打开着）
+  });
+}
+// 刷新设置页各快捷键旁的注册状态
+async function refreshShortcutStates() {
+  let st; // 注册状态
+  try { st = await window.api.shortcutStatus(); } catch (e) { return; } // 查询失败静默
+  for (const node of document.querySelectorAll('.shortcut-state')) { // 遍历状态行
+    const key = node.dataset.key; // 对应快捷键
+    const v = st && st[key]; // 该项状态
+    if (!v) { node.textContent = ''; continue; } // 无状态清空
+    node.textContent = v.disabled ? '已禁用（不注册）' : (v.ok ? '✓ 已生效（若按下无反应，多为被带键盘钩子的软件拦截，如电脑管家的圈选/其它截图工具，换一个组合即可）' : '✗ 被其它软件占用，按下不会触发'); // 状态文案（含钩子冲突提示：这类冲突注册机制检测不到）
+    node.style.color = v.disabled ? '#9ca3af' : (v.ok ? '#059669' : '#dc2626'); // 状态配色
+  }
+}
 // 取模态内输入框值
 function val(id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; } // 安全取值
 
 // ---- 顶部按钮绑定 ----
+// 动作按钮组聚光跟随：鼠标移动时柔光跟着走（后台类界面的边缘照亮效果）
+const actionsEl = document.getElementById('actions');
+actionsEl.addEventListener('pointermove', (e) => { // 指针在按钮组内移动
+  const r = actionsEl.getBoundingClientRect(); // 按钮组位置
+  actionsEl.style.setProperty('--mx', (e.clientX - r.left) + 'px'); // 光斑横向
+  actionsEl.style.setProperty('--my', (e.clientY - r.top) + 'px'); // 光斑纵向
+});
 document.getElementById('btn-new-file').addEventListener('click', () => newFile(currentDir())); // 新建文件（当前目录）
 document.getElementById('btn-new-folder').addEventListener('click', () => newFolder(currentDir())); // 新建文件夹
-document.getElementById('btn-settings').addEventListener('click', openSettings); // 设置
+document.getElementById('btn-settings').addEventListener('click', (e) => openSettings(e.currentTarget)); // 设置（从该按钮原位放大）
+// ---- 打开本地文件夹 / 自动分类视图 / 返回 ----
+// 清空编辑器（切换目录或视图时用）
+function clearEditor() {
+  currentFile = ''; // 清当前文件
+  window.api.setCurrentFile(''); // 同步给主进程
+  currentNameEl.textContent = '未打开文件'; // 标题
+  editorWrap.classList.remove('has-file'); // 显示空态
+  vditor.setValue(''); // 清空编辑区
+}
+document.getElementById('btn-open-folder').addEventListener('click', async () => { // 打开本地文件夹
+  const r = await window.api.openFolder(); // 系统目录选择
+  if (!r.ok) { if (!r.canceled) toast('打开文件夹失败：' + r.error, 'error'); return; } // 失败/取消
+  classifyMode = false; // 退出分类视图
+  browseInfo = r.roots; // 记录新根
+  clearEditor(); // 清空编辑器（旧文件不在新目录里）
+  await refreshTree(); // 渲染新目录的文件树
+  toast('已打开文件夹，可点 🗂 自动分类按内容归类'); // 提示
+});
+document.getElementById('btn-classify').addEventListener('click', async () => { // 自动分类视图（虚拟）
+  classifyMode = !classifyMode; // 切换
+  await refreshTree(); // 重渲染
+  if (classifyMode) toast('已按内容自动分类（仅视图分组，文件路径未改变）'); // 说明
+});
+document.getElementById('btn-browse-back').addEventListener('click', async () => { // 提示条上的返回
+  if (classifyMode) { classifyMode = false; await refreshTree(); return; } // 先退出分类视图
+  const r = await window.api.resetBrowse(); // 返回笔记库
+  browseInfo = r.roots; // 更新根
+  clearEditor(); // 清空编辑器
+  await refreshTree(); // 渲染笔记库
+  toast('已返回我的笔记'); // 提示
+});
+// 主进程在捕获内容时若自动切回笔记库，这里同步刷新视图
+window.api.onBrowseChanged(async (roots) => {
+  browseInfo = roots; // 更新根信息
+  classifyMode = false; // 退出分类视图
+  await refreshTree(); // 刷新文件树
+});
 document.getElementById('btn-shot').addEventListener('click', () => window.api.shot()); // 截图
 document.getElementById('btn-record').addEventListener('click', () => window.api.record()); // 录屏
 document.getElementById('btn-clip').addEventListener('click', () => window.api.clip()); // 剪藏
@@ -654,7 +869,17 @@ document.getElementById('btn-translate').addEventListener('click', doTranslate);
 
 // ---- 主进程事件订阅 ----
 window.api.onToast((t) => toast(t.msg, t.kind)); // 主进程提示
-window.api.onOpenSettings(openSettings); // 托盘打开设置
+window.api.onOpenSettings(() => openSettings()); // 托盘打开设置（无触发元素，居中放大）
+
+// ---- 自定义标题栏的窗口控制按钮 ----
+document.getElementById('win-min').addEventListener('click', () => window.api.winMinimize()); // 最小化
+document.getElementById('win-max').addEventListener('click', () => window.api.winMaximize()); // 最大化/还原
+document.getElementById('win-close').addEventListener('click', () => window.api.winClose()); // 关闭（隐藏到托盘）
+window.api.onWinState((st) => { // 最大化状态变化时切换图标
+  const b = document.getElementById('win-max'); // 最大化按钮
+  if (b) b.textContent = st && st.maximized ? '❐' : '□'; // 还原图标 / 最大化图标
+});
+document.getElementById('titlebar-drag').addEventListener('dblclick', () => window.api.winMaximize()); // 双击拖拽区最大化/还原
 
 // ---- 启动 ----
 (async function init() {
@@ -664,6 +889,7 @@ window.api.onOpenSettings(openSettings); // 托盘打开设置
   await initEditor(); // 初始化 Vditor
   await readyPromise; // 等编辑器就绪
   await refreshTree(); // 加载文件树
+  await refreshShortcutWarn(); // 检查快捷键是否被占用（占用则显示警示条）
   const last = localStorage.getItem('lastFile'); // 上次打开的文件
   if (last) { try { await openFile(last); } catch (e) { localStorage.removeItem('lastFile'); } } // 恢复打开（失败清除记录）
 })(); // 立即执行启动
