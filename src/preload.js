@@ -13,12 +13,15 @@ contextBridge.exposeInMainWorld('api', { // 暴露唯一全局 api 对象，页�
   createFile: (dir, name) => ipcRenderer.invoke('store:createFile', dir, name), // 新建 md
   createFolder: (dir, name) => ipcRenderer.invoke('store:createFolder', dir, name), // 新建文件夹
   rename: (rel, name) => ipcRenderer.invoke('store:rename', rel, name), // 重命名
+  inNotebook: (rel) => ipcRenderer.invoke('store:inNotebook', rel), // 是否属于笔记库（外部文件不随 H1 改名）
   trash: (rel) => ipcRenderer.invoke('store:trash', rel), // 删除到回收站
   move: (src, destDir) => ipcRenderer.invoke('store:move', src, destDir), // 拖动移动
   setCurrentFile: (rel) => ipcRenderer.send('app:setCurrentFile', rel), // 同步当前打开文件给主进程
   // ---- 本地文件夹浏览与自动分类 ----
   browseRoots: () => ipcRenderer.invoke('browse:roots'), // 查询当前浏览根（笔记库/外部目录）
   openFolder: () => ipcRenderer.invoke('browse:openFolder'), // 打开本地文件夹
+  recentFolders: () => ipcRenderer.invoke('browse:recent'), // 最近打开过的外部文件夹列表（仍存在的）
+  openRecent: (dir) => ipcRenderer.invoke('browse:openRecent', dir), // 按历史路径直接打开外部文件夹
   resetBrowse: () => ipcRenderer.invoke('browse:reset'), // 返回笔记库
   classifyScan: () => ipcRenderer.invoke('classify:scan'), // 扫描并虚拟分类当前目录的 md（不改文件）
   onBrowseChanged: (cb) => ipcRenderer.on('browse:changed', (e, data) => cb(data)), // 主进程切回笔记库通知

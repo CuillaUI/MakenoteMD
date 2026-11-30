@@ -79,8 +79,43 @@ async function refreshTree() {
   if (classifyMode) { await renderClassifyView(); return; } // 分类视图另行渲染
   const nodes = await window.api.tree(); // 拉取目录树
   treeEl.innerHTML = ''; // 清空
+  await renderRecentFolders(); // 最近打开的外部文件夹（置顶分组，点击直达）
   treeEl.appendChild(renderNodes(nodes)); // 渲染根层
   markActive(); // 高亮当前文件
+}
+// 渲染「最近打开」分组：历史外部文件夹列表（主进程已过滤掉不存在的目录）
+async function renderRecentFolders() {
+  const list = await window.api.recentFolders(); // 读仍存在的历史路径（最新在前）
+  if (!list.length) return; // 无历史不渲染
+  const box = document.createElement('div'); // 分组容器
+  const head = document.createElement('div'); // 分组标题
+  head.className = 'cls-head'; // 复用分类视图的标题样式
+  head.textContent = '🕘 最近打开'; // 标题文案
+  box.appendChild(head); // 标题入容器
+  for (const dir of list) { // 每个历史路径一行
+    const row = document.createElement('div'); // 行元素
+    row.className = 'tree-item recent-item'; // 复用节点行样式 + 历史项弱化色
+    row.title = dir; // 悬停显示完整路径
+    const arrow = document.createElement('span'); // 箭头占位（对齐普通节点）
+    arrow.className = 'arrow'; // 样式
+    const icon = document.createElement('span'); // 图标
+    icon.className = 'ticon'; // 样式
+    icon.textContent = '📂'; // 文件夹图标
+    const name = document.createElement('span'); // 名称
+    name.className = 'tname'; // 样式
+    name.textContent = dir.split(/[\\/]/).pop(); // 只显示文件夹名（完整路径在悬停提示里）
+    row.append(arrow, icon, name); // 组装行
+    row.addEventListener('click', async () => { // 点击直接打开该外部文件夹
+      const r = await window.api.openRecent(dir); // 主进程切换浏览根并置顶该记录
+      if (!r.ok) { toast('打开失败（目录可能已删除）：' + r.error, 'error'); await refreshTree(); return; } // 失败提示并刷新（失效项自动消失）
+      classifyMode = false; // 退出分类视图
+      browseInfo = r.roots; // 记录新根
+      clearEditor(); // 清空编辑器（旧文件不在新目录里）
+      await refreshTree(); // 渲染新目录的文件树
+    });
+    box.appendChild(row); // 行入分组
+  }
+  treeEl.appendChild(box); // 分组入树容器（在文件树之前）
 }
 // ---- 本地文件夹浏览 / 自动分类视图状态 ----
 let browseInfo = null; // {notebook, browse, isExternal}
@@ -284,9 +319,40 @@ async function flushSave() {
   clearTimeout(saveTimer); // 取消防抖
   if (!currentFile || !vditorReady) return; // 无文件/未就绪跳过
   try { // 写盘可能失败
-    await window.api.write(currentFile, vditor.getValue()); // 取 Markdown 写盘
+    const md = vditor.getValue(); // 取 Markdown 全文
+    await window.api.write(currentFile, md); // 写盘
     saveStateEl.textContent = '已保存 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }); // 保存时间
+    await syncNameToH1(md); // 文件名跟随文档 H1 标题（改名失败不影响已保存内容）
   } catch (e) { saveStateEl.textContent = '保存失败'; toast('保存失败：' + e.message, 'error'); } // 失败提示
+}
+
+// 从 Markdown 正文提取第一个一级标题（H1）文本；没有则返回空串
+function extractH1(md) {
+  let inFence = false; // 是否处于代码块围栏内（代码块里的 # 不算标题）
+  for (const line of String(md).split(/\r?\n/)) { // 逐行扫描，兼容 CRLF/LF
+    if (/^(```|~~~)/.test(line)) { inFence = !inFence; continue; } // 围栏开/关切换
+    if (inFence) continue; // 代码块内部忽略
+    const m = line.match(/^#\s+(.+?)\s*$/); // 行首 H1（## 及更深层级不匹配）
+    if (m) return m[1].replace(/[`*_~]/g, '').trim(); // 去掉行内强调符号后返回标题文本
+  }
+  return ''; // 没有一级标题
+}
+
+// 文件名跟随 H1：保存后若 H1 与当前文件名不一致就重命名（同目录改名）
+async function syncNameToH1(md) {
+  const title = extractH1(md); // 取正文里的 H1
+  if (!title) return; // 无标题不改名（保持原文件名）
+  try { // 查询与改名都可能失败，失败只保留旧名，不影响写盘
+    if (!(await window.api.inNotebook(currentFile))) return; // 只有本软件笔记库内的文件才同步文件名，外部打开的 md 保持原名
+    const base = currentFile.split('/').pop().replace(/\.md$/i, ''); // 当前文件名（去掉目录与扩展名）
+    if (base === title) return; // 已一致无需改名
+    const newRel = await window.api.rename(currentFile, title); // 主进程重命名（内部过滤非法字符）
+    currentFile = newRel; // 更新当前文件路径
+    window.api.setCurrentFile(newRel); // 同步主进程（捕获内容插入目标）
+    localStorage.setItem('lastFile', newRel); // 记住新路径，下次启动恢复
+    currentNameEl.textContent = newRel; // 顶栏文件名同步显示
+    await refreshTree(); // 刷新侧栏（内部会高亮当前文件），旧名消失、新名出现
+  } catch (e) { /* 重名等场景：保留旧文件名即可，不打断保存 */ }
 }
 // 窗口失焦立即保存（防丢）
 window.addEventListener('blur', () => flushSave()); // 失焦保存

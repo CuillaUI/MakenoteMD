@@ -43,6 +43,7 @@ body { display: flex; flex-direction: column; } /* 纵向布局：主区在上�
 /* ---- 分类视图分组 ---- */
 .cls-group { margin: 6px 0 10px; } /* 每个分组 */
 .cls-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12px; font-weight: 700; color: #475569; } /* 分组标题 */
+.recent-item { color: #6b7280; } /* 最近打开的外部文件夹：弱化灰色，与笔记库文件区分 */
 .cls-count { font-weight: 400; color: #94a3b8; } /* 数量 */
 .cls-item { display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 20px; border-radius: 8px; font-size: 13px; color: #374151; cursor: pointer; } /* 分类里的文件项 */
 .cls-item:hover { background: #e9ecef; } /* 悬停 */

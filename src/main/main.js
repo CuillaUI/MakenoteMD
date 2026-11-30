@@ -364,13 +364,34 @@ function registerIpc() {
   // ---- 笔记本文件操作 ----
   ipcMain.handle('store:tree', () => store.listTree()); // 目录树
   // ---- 本地文件夹浏览（外部目录只读走浏览根，捕获内容仍落笔记库）----
+  // 记入最近打开的外部文件夹：置顶去重，最多保留 10 条，写入设置文件持久化
+  function rememberFolder(dir) {
+    const s = settings.load(); // 读当前设置
+    const norm = path.resolve(dir); // 规范化路径（统一大小写盘符与分隔符）
+    const list = (s.recentFolders || []).filter((p) => path.resolve(p).toLowerCase() !== norm.toLowerCase()); // 去掉同路径旧记录（Windows 不区分大小写）
+    s.recentFolders = [norm, ...list].slice(0, 10); // 新路径置顶，上限 10 条
+    settings.save(s); // 写盘持久化
+  }
   ipcMain.handle('browse:roots', () => store.roots()); // 查询当前根（笔记本/外部目录）
   ipcMain.handle('browse:openFolder', async () => { // 选择并打开一个本地文件夹
     const r = await dialog.showOpenDialog(mainWindow, { properties: ['openDirectory'] }); // 系统目录选择
     if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true }; // 用户取消
     try { // 目录非法（不存在/非目录）会抛错
       store.setBrowse(r.filePaths[0]); // 切换浏览根
+      rememberFolder(r.filePaths[0]); // 记入最近打开列表（置顶去重写盘）
       currentFile = ''; // 切换后清空当前文件，避免相对路径错位
+      return { ok: true, roots: store.roots(), tree: store.listTree() }; // 回传新根与文件树
+    } catch (err) { return { ok: false, error: err.message }; } // 失败返回原因
+  });
+  ipcMain.handle('browse:recent', () => { // 读取最近打开过的外部文件夹列表
+    const list = settings.load().recentFolders || []; // 读设置里的历史数组
+    return list.filter((p) => fs.existsSync(p) && fs.statSync(p).isDirectory()); // 只回仍存在的目录（失效路径前端不显示）
+  });
+  ipcMain.handle('browse:openRecent', (e, dir) => { // 按历史路径直接打开（跳过目录选择框）
+    try { // 路径不存在/非目录会抛错
+      store.setBrowse(dir); // 切换浏览根
+      rememberFolder(dir); // 置顶该路径（最近用的排前面）
+      currentFile = ''; // 清空当前文件，避免相对路径错位
       return { ok: true, roots: store.roots(), tree: store.listTree() }; // 回传新根与文件树
     } catch (err) { return { ok: false, error: err.message }; } // 失败返回原因
   });
@@ -420,6 +441,7 @@ function registerIpc() {
   ipcMain.handle('store:createFile', (e, dir, name) => store.createFile(dir, name)); // 新建 md
   ipcMain.handle('store:createFolder', (e, dir, name) => store.createFolder(dir, name)); // 新建文件夹
   ipcMain.handle('store:rename', (e, rel, name) => store.rename(rel, name)); // 重命名
+  ipcMain.handle('store:inNotebook', (e, rel) => store.inNotebook(rel)); // 判断文件是否属于笔记库（外部文件不参与文件名同步）
   ipcMain.handle('store:trash', (e, rel) => store.trash(rel)); // 删除（回收站）
   ipcMain.handle('store:move', (e, src, destDir) => store.move(src, destDir)); // 拖动移动
   ipcMain.on('app:setCurrentFile', (e, rel) => { currentFile = rel || ''; }); // 渲染层同步当前打开文件

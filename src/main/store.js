@@ -198,6 +198,14 @@ function classifyFilePath(form) {
   return fileRel; // 返回相对笔记库的路径（调用前须确保浏览根=笔记库）
 }
 
+// 判断某个相对路径是否属于笔记库（本软件新建/管理的文件才参与文件名同步）
+function inNotebook(fileRel) {
+  let p; // 解析后的绝对路径
+  try { p = abs(fileRel).toLowerCase(); } catch (e) { return false; } // 越界路径判为非笔记库，不抛错（判断函数只回答是/否）
+  const root = notebookRoot.toLowerCase(); // 笔记库根目录小写
+  return p === root || p.startsWith(root + path.sep); // 在根内（含根本身）才算笔记库文件
+}
+
 // 确保当前浏览根是笔记库（捕获内容要用笔记库相对路径）；切换过则返回 true
 function ensureBrowseIsNotebook() {
   if (browseRoot === notebookRoot) return false; // 已在笔记库
@@ -205,4 +213,4 @@ function ensureBrowseIsNotebook() {
   return true; // 告知调用方视图已变化
 }
 
-module.exports = { init, setBrowse, resetBrowse, roots, ensureBrowseIsNotebook, abs, absNotebook, rel, listTree, readFile, writeFile, createFile, createFolder, rename, trash, move, newAssetPath, ensureInbox, classifyFilePath, sanitizeName }; // 导出文件管理接口
+module.exports = { init, setBrowse, resetBrowse, roots, ensureBrowseIsNotebook, abs, absNotebook, rel, listTree, readFile, writeFile, createFile, createFolder, rename, trash, move, newAssetPath, ensureInbox, classifyFilePath, sanitizeName, inNotebook }; // 导出文件管理接口
