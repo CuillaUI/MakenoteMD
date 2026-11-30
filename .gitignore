@@ -15,3 +15,5 @@ Thumbs.db
 # git 凭据提示在 Windows 上误写的保留名文件
 CON
 .screenshots/
+# 演示笔记目录：本地保留，不进仓库
+demo-notes/
