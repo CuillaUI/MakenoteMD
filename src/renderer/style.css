@@ -1,4 +1,4 @@
-/* style.css —— MakenoteMD 主界面样式：左右两栏布局、文件树、右键菜单、模态框、提示条 */
+/* style.css —— SnapMD 主界面样式：左右两栏布局、文件树、右键菜单、模态框、提示条 */
 * { margin: 0; padding: 0; box-sizing: border-box; } /* 全局重置 */
 html, body { height: 100%; overflow: hidden; font-family: "Microsoft YaHei", "Segoe UI", sans-serif; } /* 全屏无滚动 */
 body { display: flex; flex-direction: column; } /* 纵向布局：主区在上、状态栏在下 */
@@ -13,6 +13,13 @@ body { display: flex; flex-direction: column; } /* 纵向布局：主区在上�
 #win-close:hover { background: #dc2626; color: #fff; } /* 关闭按钮悬停变红 */
 
 /* ---- 快捷键占用警示条 ---- */
+/* ---- 文档位置：本地实际路径 + “打开文档”按钮 ---- */
+#doc-path { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 13px; color: #374151; border-bottom: 1px solid #e3e6ea; background: #f9fafb; flex-shrink: 0; } /* 路径区横条 */
+#doc-path.hidden { display: none; } /* 无文件时隐藏 */
+#doc-path-label { font-weight: 600; color: #1f2937; white-space: nowrap; } /* 固定前缀文案 */
+#doc-path-value { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #6b7280; cursor: pointer; text-decoration: underline dotted; } /* 路径文本可点，悬停下划线提示 */
+#doc-path-value:hover { color: #2563eb; text-decoration: underline; } /* 悬停高亮 */
+#doc-path .act-btn { font-size: 12px; padding: 3px 10px; } /* “打开文档”按钮更小一号 */
 #shortcut-warn { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: #fef3c7; border-bottom: 1px solid #fcd34d; color: #92400e; font-size: 13px; } /* 琥珀色警示条 */
 #shortcut-warn.hidden { display: none; } /* 隐藏态 */
 #shortcut-warn .warn-text { flex: 1; line-height: 1.5; } /* 提示文字占满 */

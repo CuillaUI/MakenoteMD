@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('api', { // 暴露唯一全局 api 对象，页�
   // ---- 笔记本文件操作 ----
   tree: () => ipcRenderer.invoke('store:tree'), // 获取目录树
   read: (rel) => ipcRenderer.invoke('store:read', rel), // 读 md 内容
+  absPath: (rel) => ipcRenderer.invoke('store:absPath', rel), // 相对路径 → 本地实际绝对路径（用于显示文档位置与定位资源管理器）
+  showItem: (absPath) => ipcRenderer.invoke('shell:showItem', absPath), // 在资源管理器中定位并选中该文件
   write: (rel, content) => ipcRenderer.invoke('store:write', rel, content), // 保存 md 内容
   createFile: (dir, name) => ipcRenderer.invoke('store:createFile', dir, name), // 新建 md
   createFolder: (dir, name) => ipcRenderer.invoke('store:createFolder', dir, name), // 新建文件夹

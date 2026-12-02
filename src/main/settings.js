@@ -11,7 +11,7 @@ const DEFAULTS = {
     clip: 'Ctrl+Shift+C', // 网页剪藏快捷键，默认 Ctrl+Shift+C（读取剪贴板转 Markdown）
     show: 'Ctrl+Shift+M' // 显示/隐藏主窗口快捷键，默认 Ctrl+Shift+M
   },
-  notebookDir: '', // 笔记本根目录，空字符串表示使用默认值（文档\MakenoteMD，见 resolveNotebookDir）
+  notebookDir: '', // 笔记本根目录，空字符串表示使用默认值（文档\SnapMD，见 resolveNotebookDir）
   api: { // OpenAI 兼容 API 配置节（翻译与语音转写共用）
     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', // API 基础地址，默认百炼兼容模式
     apiKey: '', // API 密钥，只存本机 userData，绝不写入笔记本或日志

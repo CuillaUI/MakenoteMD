@@ -1,4 +1,4 @@
-// main.js —— MakenoteMD 主进程入口：窗口/托盘/全局快捷键/IPC 路由/捕获内容插入笔记本
+// main.js —— SnapMD 主进程入口：窗口/托盘/全局快捷键/IPC 路由/捕获内容插入笔记本
 const path = require('path'); // 路径模块：页面定位与相对路径计算
 const fs = require('fs'); // 文件系统：读取托盘图标
 const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, dialog, nativeImage, screen, shell } = require('electron'); // electron 核心对象（screen 悬浮条定位、shell 打开外链）
@@ -330,7 +330,7 @@ function createTray() {
   const iconPath = path.join(__dirname, '..', '..', 'assets', 'tray.png'); // 托盘图标路径（改回最初的笔记图标，界面 LOGO 不动）
   const img = fs.existsSync(iconPath) ? nativeImage.createFromPath(iconPath) : nativeImage.createEmpty(); // 读图标，缺失兜底空图
   tray = new Tray(img); // 创建托盘
-  tray.setToolTip('MakenoteMD —— Markdown 笔记本'); // 悬停提示
+  tray.setToolTip('SnapMD —— Markdown 笔记本'); // 悬停提示
   const menu = Menu.buildFromTemplate([ // 托盘右键菜单
     { label: '显示主窗口', click: () => showMain() }, // 显示窗口（收起悬浮条）
     { type: 'separator' }, // 分隔线
@@ -437,11 +437,21 @@ function registerIpc() {
     return { ok: true, items, total: list.length, truncated: list.length >= MAX, mode, warning, categories: classify.CATEGORIES, roots: store.roots() }; // 回传（含类别顺序）
   });
   ipcMain.handle('store:read', (e, rel) => store.readFile(rel)); // 读文件
+  // 把相对路径换算为本地实际绝对路径（用于顶栏显示“文档位置”及“打开路径”定位资源管理器）
+  ipcMain.handle('store:absPath', (e, rel) => { // 相对路径 → 绝对路径
+    try { return store.abs(rel || ''); } // 安全解析相对浏览根路径（在笔记库或外部目录内均可）
+    catch (err) { return ''; } // 越界/非法返回空串，渲染层据此隐藏按钮
+  });
   ipcMain.handle('store:write', (e, rel, content) => store.writeFile(rel, content)); // 写文件
   ipcMain.handle('store:createFile', (e, dir, name) => store.createFile(dir, name)); // 新建 md
   ipcMain.handle('store:createFolder', (e, dir, name) => store.createFolder(dir, name)); // 新建文件夹
   ipcMain.handle('store:rename', (e, rel, name) => store.rename(rel, name)); // 重命名
   ipcMain.handle('store:inNotebook', (e, rel) => store.inNotebook(rel)); // 判断文件是否属于笔记库（外部文件不参与文件名同步）
+  // 在资源管理器中定位并选中该文件（顶栏“打开路径”按钮用）
+  ipcMain.handle('shell:showItem', async (e, absPath) => { // 本地实际绝对路径
+    try { shell.showItemInFolder(absPath); return { ok: true }; } // 资源管理器打开并高亮文件
+    catch (err) { return { ok: false, error: err.message }; } // 路径不存在等失败返回原因
+  });
   ipcMain.handle('store:trash', (e, rel) => store.trash(rel)); // 删除（回收站）
   ipcMain.handle('store:move', (e, src, destDir) => store.move(src, destDir)); // 拖动移动
   ipcMain.on('app:setCurrentFile', (e, rel) => { currentFile = rel || ''; }); // 渲染层同步当前打开文件

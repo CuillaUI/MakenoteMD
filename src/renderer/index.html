@@ -2,7 +2,7 @@
 <html lang="zh-CN"> <!-- 中文页面 -->
 <head> <!-- 头部 -->
   <meta charset="UTF-8"> <!-- UTF-8 编码 -->
-  <title>MakenoteMD</title> <!-- 窗口标题 -->
+  <title>SnapMD</title> <!-- 窗口标题 -->
   <link rel="stylesheet" href="../../node_modules/vditor/dist/index.css"> <!-- Vditor 编辑器样式 -->
   <link rel="stylesheet" href="style.css"> <!-- 应用自定义样式 -->
 </head> <!-- 头部结束 -->
@@ -19,8 +19,8 @@
     <aside id="sidebar"> <!-- 左侧边栏：文件树 -->
       <div id="sidebar-head"> <!-- 侧栏头部：LOGO 一行 + 功能按钮一行 -->
         <div id="sidebar-title"> <!-- 标题行：LOGO 与应用名平行排列 -->
-          <span id="logo"><img src="../../assets/logo-128.png" alt="MakenoteMD" draggable="false"></span> <!-- LOGO 图标（项目内 assets/logo-128.png） -->
-          <span id="app-name">MakenoteMD</span> <!-- 应用名（与 LOGO 平行） -->
+          <span id="logo"><img src="../../assets/logo-128.png" alt="SnapMD" draggable="false"></span> <!-- LOGO 图标（项目内 assets/logo-128.png） -->
+          <span id="app-name">SnapMD</span> <!-- 应用名（与 LOGO 平行） -->
         </div> <!-- 标题行结束 -->
         <div id="sidebar-actions"> <!-- 功能按钮：放在标题下面一排 -->
           <button id="btn-new-file" class="icon-btn" title="新建 md 文件">＋</button> <!-- 新建文件按钮 -->
@@ -48,6 +48,11 @@
           <button id="btn-translate" class="act-btn" title="翻译选中文本（中英互译）">🌐 翻译</button> <!-- 翻译按钮 -->
         </div> <!-- 按钮组结束 -->
       </div> <!-- 工具条结束 -->
+      <div id="doc-path" class="hidden"> <!-- 当前文档本地实际路径显示区（打开文件后显示，无法解析时隐藏） -->
+        <span id="doc-path-label">📁 文档位置：</span> <!-- 固定前缀文案 -->
+        <span id="doc-path-value" title=""></span> <!-- 本地实际绝对路径（鼠标悬停查看完整路径） -->
+        <button id="btn-open-path" class="act-btn">打开文档</button> <!-- 点击在资源管理器中定位并选中该文件 -->
+      </div> <!-- 路径区结束 -->
       <div id="shortcut-warn" class="hidden"></div> <!-- 快捷键被占用警示条（持久显示，不依赖一次性提示） -->
       <div id="editor-wrap"> <!-- 编辑器容器 -->
         <div id="editor"></div> <!-- Vditor 挂载点 -->
@@ -59,7 +64,7 @@
     </main> <!-- 主区结束 -->
   </div> <!-- 主容器结束 -->
   <div id="statusbar"> <!-- 底部状态栏：左仓库链接、中版本号 -->
-    <a id="repo-link" href="https://github.com/CuillaUI/MakenoteMD" target="_blank" rel="noopener" title="在系统浏览器中打开 GitHub 仓库">GitHub 仓库</a> <!-- 左侧：仓库地址（点击交给系统浏览器） -->
+    <a id="repo-link" href="https://github.com/CuillaUI/SnapMD" target="_blank" rel="noopener" title="在系统浏览器中打开 GitHub 仓库">GitHub 仓库</a> <!-- 左侧：仓库地址（点击交给系统浏览器） -->
     <span id="app-version">v—</span> <!-- 中间：版本号（启动时由 app:info 填充） -->
   </div> <!-- 状态栏结束 -->
   <div id="ctx-menu"></div> <!-- 自定义右键菜单（动态填充） -->

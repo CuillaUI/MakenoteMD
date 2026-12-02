@@ -1,4 +1,4 @@
-// app.js —— MakenoteMD 主界面逻辑：文件树管理、Vditor 所见即所得编辑、右键菜单、OCR/翻译交互、设置页
+// app.js —— SnapMD 主界面逻辑：文件树管理、Vditor 所见即所得编辑、右键菜单、OCR/翻译交互、设置页
 /* global Vditor */ // 声明全局 Vditor（由 index.html 的 script 标签引入）
 
 // ---- DOM 引用 ----
@@ -14,9 +14,13 @@ const modalOk = document.getElementById('modal-ok'); // 模态确定按钮
 const modalCancel = document.getElementById('modal-cancel'); // 模态取消按钮
 const toastEl = document.getElementById('toast'); // 提示条
 const floatBtn = document.getElementById('translate-float'); // 浮动翻译按钮
+const docPathEl = document.getElementById('doc-path'); // 文档实际路径显示区（打开文件后显示）
+const docPathValueEl = document.getElementById('doc-path-value'); // 路径文本
+const btnOpenPath = document.getElementById('btn-open-path'); // “打开路径”按钮
 
 // ---- 全局状态 ----
 let info = null; // 应用信息（appRoot/notebookDir/version）
+let docAbsPath = ''; // 当前打开文件的本地实际绝对路径（用于“打开路径”定位资源管理器）
 let vditor = null; // Vditor 编辑器实例
 let vditorReady = false; // 编辑器是否初始化完成
 let readyResolve = null; // 就绪 Promise 的 resolve
@@ -306,6 +310,14 @@ async function openFile(rel) {
   localStorage.setItem('lastFile', rel); // 记住上次打开
   markActive(); // 高亮
   saveStateEl.textContent = ''; // 清保存状态
+  showDocPath(rel); // 取本地实际路径并显示“文档位置”区与“打开路径”按钮
+}
+// 取本地实际路径并显示在顶栏下方；无法解析则不显示（外部目录内的文件也可解析为其浏览根下的绝对路径）
+async function showDocPath(rel) {
+  docAbsPath = ''; // 先清空
+  docPathEl.classList.add('hidden'); // 默认隐藏，有路径再显示
+  try { const abs = await window.api.absPath(rel); if (abs) { docAbsPath = abs; docPathValueEl.textContent = abs; docPathEl.classList.remove('hidden'); } } // 取到实际路径后显示
+  catch (e) { /* 解析失败不打断，顶栏不显示路径区 */ }
 }
 // 防抖保存：输入停止 800ms 后写盘
 function scheduleSave() {
@@ -899,6 +911,8 @@ function clearEditor() {
   currentNameEl.textContent = '未打开文件'; // 标题
   editorWrap.classList.remove('has-file'); // 显示空态
   vditor.setValue(''); // 清空编辑区
+  docPathEl.classList.add('hidden'); // 隐藏本地路径显示区（无文件不显示）
+  docAbsPath = ''; // 清除本地实际路径记录
 }
 document.getElementById('btn-open-folder').addEventListener('click', async () => { // 打开本地文件夹
   const r = await window.api.openFolder(); // 系统目录选择
@@ -932,6 +946,14 @@ document.getElementById('btn-shot').addEventListener('click', () => window.api.s
 document.getElementById('btn-record').addEventListener('click', () => window.api.record()); // 录屏
 document.getElementById('btn-clip').addEventListener('click', () => window.api.clip()); // 剪藏
 document.getElementById('btn-translate').addEventListener('click', doTranslate); // 翻译
+// “打开文档”：在资源管理器中定位并选中当前文档
+const openDocPath = async () => { // 点击路径文本或按钮，均在资源管理器中定位该文件所在目录
+  if (!docAbsPath) return; // 没有实际路径忽略
+  const r = await window.api.showItem(docAbsPath); // 主进程定位资源管理器
+  if (!r.ok) toast('无法打开所在文件夹：' + (r.error || ''), 'error'); // 失败提示
+};
+btnOpenPath.addEventListener('click', openDocPath); // 按钮点击
+docPathValueEl.addEventListener('click', openDocPath); // 路径文本点击
 
 // ---- 主进程事件订阅 ----
 window.api.onToast((t) => toast(t.msg, t.kind)); // 主进程提示

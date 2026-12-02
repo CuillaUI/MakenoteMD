@@ -6,7 +6,7 @@ const Module = require('module'); // 模块系统：拦截 electron 依赖
 const { spawnSync } = require('child_process'); // 子进程：PowerShell 生成测试图
 
 const projRoot = path.join(__dirname, '..'); // 项目根目录
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'makenote-check-')); // 独立临时测试目录
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'snapmd-check-')); // 独立临时测试目录
 let passed = 0; // 通过计数
 let failed = 0; // 失败计数
 

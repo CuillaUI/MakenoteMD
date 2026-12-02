@@ -1,6 +1,33 @@
 # 更新日志
 
-本文件记录 MakenoteMD 的版本变更：v0.24 起逐版详细记录，v0.01 – v0.23 为简表（原 README 版本历史，已移入本文件）。
+本文件记录 SnapMD 的版本变更：v0.24 起逐版详细记录，v0.01 – v0.23 为简表（原 README 版本历史，已移入本文件）。
+
+## v0.32（2026-12-02）
+
+### 调整：项目名改为 SnapMD
+- `package.json` `name` 由 `makenote-md` 改为 `snap-md`
+- 窗口标题、托盘提示、应用名、README/使用说明/CHANGELOG 等文档全部改为 SnapMD
+- 打包脚本产出 `dist\SnapMD.exe`，源码启动/打包批处理改为 `启动SnapMD.bat`、`打包SnapMD.bat`
+- 版本号叠加至 0.32
+
+## v0.31（2026-12-02）
+
+### 调整：将顶栏按钮「打开路径」改为「打开文档」
+- 文档位置旁的操作按钮文案改为「打开文档」，点击后在系统资源管理器中打开该文档所在目录并选中文件
+- 点击路径文本本身仍可触发相同定位行为（见 v0.30）
+- 涉及文件：`src/renderer/index.html`、`src/renderer/app.js`、`src/renderer/style.css`
+
+## v0.30（2026-12-02）
+
+### 新增：项目根目录双击打包脚本
+- 新增 `打包MakenoteMD.bat`：双击即在 `node scripts/pack.js` 编译最新源码，生成 `dist\MakenoteMD.exe`（扁平目录，直接双击运行）
+- 原 `启动MakenoteMD.bat` 保持不变，仅用于源码模式启动（`npm start`）
+
+### 新增：顶栏显示文档本地实际路径，并提供“打开路径”按钮
+- 打开 md 文件后，顶部工具条下方新增「📁 文档位置：<本地实际绝对路径>”，鼠标悬停可看到完整路径
+- 路径旁新增「打开路径」按钮，点击在系统资源管理器中打开所在文件夹并高亮该文件（新建文档后即可快速定位）
+- 主进程新增 `store:absPath` IPC（相对路径换算绝对路径）与 `shell:showItem` IPC（资源管理器定位），渲染层经 preload 桥调用
+- 涉及文件：`src/main/main.js`、`src/main/preload.js`（此处指 src/preload.js）、`src/preload.js`、`src/renderer/app.js`、`src/renderer/index.html`、`src/renderer/style.css`
 
 ## v0.27（2026-12-01）
 
